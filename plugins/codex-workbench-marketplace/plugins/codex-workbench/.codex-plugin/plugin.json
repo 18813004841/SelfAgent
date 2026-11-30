@@ -1,6 +1,6 @@
 {
   "name": "codex-workbench",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "description": "独立的 SelfAgent Codex 插件",
   "mcpServers": "./.mcp.json",
   "interface": {
