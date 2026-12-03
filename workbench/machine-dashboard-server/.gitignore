@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+/RestartWorkbench.exe
 logs/*
 !logs/.gitkeep
 .env

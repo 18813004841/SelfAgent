@@ -8,3 +8,4 @@ from . import package_error_analysis_view
 
 from . import jenkins_view
 from . import project37_view
+from . import restart_view

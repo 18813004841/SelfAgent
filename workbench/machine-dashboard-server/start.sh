@@ -11,4 +11,7 @@ fi
 export PYTHONPATH="${PYTHONPATH:-src}"
 export MACHINE_DASHBOARD_HOST="${MACHINE_DASHBOARD_HOST:-0.0.0.0}"
 export MACHINE_DASHBOARD_PORT="${MACHINE_DASHBOARD_PORT:-18888}"
+if [ "${1:-}" = "--restart" ]; then
+  exec "$PYTHON" src/restart_workbench.py
+fi
 exec "$PYTHON" src/server.py

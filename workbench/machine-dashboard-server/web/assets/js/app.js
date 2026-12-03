@@ -48,6 +48,7 @@ const pageModules = {
 };
 let currentUser;
 import { applySkin } from "./shared/skin.js";
+import { bindRestart } from "./shared/restart.js";
 const levels = {user:1, advanced:2, developer:3, admin:4};
 function lacksModule(page) {
   if (!currentUser) return false;
@@ -126,6 +127,7 @@ async function boot() {
   const session = await fetch("/api/auth/session", {cache:"no-store"}).then(r=>r.json());
   if (!session.user) { document.querySelector("#sidebar").hidden=true; pageHistory.length = 0; await load("login"); return; }
   currentUser = session.user;
+  if (currentUser.is_admin) bindRestart(document.querySelector("#restart-server"));
   new MutationObserver(() => applyPermissions()).observe(document.querySelector("#content"), {childList:true, subtree:true});
   document.querySelector("#profile-name").textContent = session.user.display_name || session.user.username;
   document.querySelector("#profile-entry").hidden = false;

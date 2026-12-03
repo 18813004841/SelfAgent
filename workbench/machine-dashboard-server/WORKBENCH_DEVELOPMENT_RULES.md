@@ -115,6 +115,8 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-03 | Windows 重启时同步关闭已确认由工作台或 Local Agent 批处理入口开启的专用控制台，保留交互式终端 | `src/restart_workbench.py` |
+| 2026-12-03 | 顶栏服务器重启仅允许管理员触发；服务器重启工具等待工作台和服务器侧 Local Agent 退出后重新启动，并记录两者的启动结果 | `src/view/restart_view.py`、`src/restart_workbench.py` |
 | 2026-11-25 | 打包报错分析使用 LangGraph 编排归档优先及 Worker 回退，任务状态仍保存在工作台 SQLite | `src/package_error_analysis/pipeline.py` |
 | 2026-11-25 | 预留工作台内置工作流技能目录，与仓库开发流程技能及用户运行数据区分 | `skills/README.md` |
 | 2026-11-21 | Jenkins 注册页面与注册接口对已登录用户开放；Jenkins 地址管理沿用管理模块权限，权限管理仅管理员可用 | `src/core/permissions.py`、`web/pages/jenkins.html` |

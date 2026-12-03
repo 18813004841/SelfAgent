@@ -21,6 +21,17 @@ macOS 用户可双击 `start-macos.command` 启动服务；首次使用前请安
 本机访问可用 `http://127.0.0.1:18888`；局域网用户使用服务端实际局域网地址，例如 `http://192.168.1.10:18888`。直接运行 `src/server.py` 默认监听 `0.0.0.0`，如需本机-only 部署可设置 `MACHINE_DASHBOARD_HOST=127.0.0.1`。
 
 可通过 `MACHINE_DASHBOARD_PORT` 修改端口。
+
+## 重启工作台服务器
+
+在 Windows 服务器上从本目录运行 `./scripts/build-restart.ps1` 生成 `RestartWorkbench.exe`，然后运行该 EXE。macOS 和 Linux 服务器可执行 `./start.sh --restart`。重启工具使用工作台 Python 环境及现有依赖，应以运行工作台的系统账号和端口配置执行。
+
+工具识别本工程的工作台和 Local Agent 进程，等待两者退出后启动新进程。服务器侧 Local Agent 从 `tools/local_agent.py` 直接运行，复用仓库内同级 `machine-dashboard-client` 的实现，监听服务器的 `127.0.0.1` 和 `WORKBENCH_LOCAL_AGENT_PORT`（默认 18991）。它使用工作台用户数据根目录下的 `server/local-agent`。检测到其他进程占用目标端口时，重启中止并报告该端口。
+
+Windows 重启时也会关闭由 `一键启动.bat` 或 `start-local-agent.bat` 开启的专用控制台窗口。已打开的交互式终端会保留，新服务在后台启动。
+
+管理员可以在任意客户机浏览器点击工作台顶栏的「重启服务器」。同源 POST 由服务器启动独立的重启进程，页面通过状态接口等待工作台和服务器侧 Local Agent 的健康检查结果。重启状态位于工作台用户数据根目录下的 `run`，操作日志沿用工作台日志配置。部署新代码后，可先在服务器运行重启工具加载新接口和页面。
+
 ## 局域网访问与客户机配置
 
 局域网部署使用 `一键启动.bat`，服务端监听 `0.0.0.0:18888`。其他电脑浏览器访问服务端实际局域网地址，例如 `http://192.168.1.10:18888`；每台客户机还需在本机运行 `workbench/machine-dashboard-client/setup-client.ps1 -DashboardUrl http://192.168.1.10:18888 -Start`。浏览器的目录选择、中央客户端和本地 Codex 请求均由该客户机的 `127.0.0.1:18991` Local Agent 执行，服务端不读取客户机路径。
