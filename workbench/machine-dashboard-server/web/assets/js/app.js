@@ -1,4 +1,5 @@
 const pageTitles = {
+  home: "工作台",
   overview: "总览",
   scheduler: "定时任务",
   "code-review": "代码检查",
@@ -50,11 +51,12 @@ import { applySkin } from "./shared/skin.js";
 const levels = {user:1, advanced:2, developer:3, admin:4};
 function lacksModule(page) {
   if (!currentUser) return false;
-  if (page === "project-37-maintenance") page = "server-maintenance";
-  if (page === "users") return !currentUser.is_admin;
-  if (!["central-server", "openai-agent", "server-maintenance"].includes(page)) return false;
-  if (Array.isArray(currentUser.modules)) return !currentUser.modules.includes(page);
-  return (levels[currentUser.role] || 1) < 3;
+  if (page === "users") return !currentUser.is_admin || !currentUser.modules?.includes("manage");
+  const aliases = {"project-37-maintenance": "server-maintenance", "package-error-analysis": "frontend", "package-error-analysis-task": "frontend", "skin-store": "store", "local-codex-task": "local-codex"};
+  if (["home", "profile", "jenkins", "login"].includes(page)) return false;
+  const module = aliases[page] || page;
+  if (Array.isArray(currentUser.modules)) return !currentUser.modules.includes(module);
+  return ["central-server", "openai-agent", "server-maintenance"].includes(module) && (levels[currentUser.role] || 1) < 3;
 }
 function applyPermissions(root = document) {
   if (!currentUser) return;
@@ -96,15 +98,18 @@ export async function load(page, options = {}) {
   activeModule = undefined;
   const content = document.querySelector("#content");
   try {
-    const response = await fetch(`/pages/${name}.html`, { cache: "no-store" });
-    if (!response.ok) throw new Error(`页面加载失败：${response.status}`);
-    const html = await response.text();
+    const response = name === "home" ? null : await fetch(`/pages/${name}.html`, { cache: "no-store" });
+    if (response && !response.ok) throw new Error(`页面加载失败：${response.status}`);
+    const html = name === "home" ? document.querySelector("#home-template").innerHTML : await response.text();
     const module = pageModules[name] ? await pageModules[name]() : undefined;
     if (version !== navigation) return;
     content.innerHTML = html;
     const pageRoot = content.firstElementChild;
     if (pageRoot && !pageRoot.dataset.uiId) pageRoot.dataset.uiId = `${name}.page`;
     applyPermissions(content);
+    const empty = content.querySelector(".home-empty");
+    if (empty) empty.hidden = Boolean(content.querySelector(".home-card"));
+    document.querySelector("#home-entry").hidden = !currentUser || name === "home";
     document.querySelector("#title").textContent = pageTitles[name];
     activeModule = module;
     await module?.mount(content, new URLSearchParams(query));
@@ -122,24 +127,16 @@ async function boot() {
   if (!session.user) { document.querySelector("#sidebar").hidden=true; pageHistory.length = 0; await load("login"); return; }
   currentUser = session.user;
   new MutationObserver(() => applyPermissions()).observe(document.querySelector("#content"), {childList:true, subtree:true});
-  const allowed = new Set(session.user.modules); document.querySelector("#sidebar").hidden=false;
-  document.querySelectorAll("#sidebar [data-page]").forEach(b=>{ if(!allowed.has(b.dataset.page)) b.hidden=true; });
-  if (!allowed.has("manage")) { const b=document.createElement("button"); b.dataset.page="jenkins"; b.textContent="Jenkins 注册"; document.querySelector("#sidebar").insertBefore(b, document.querySelector("#collapse")); }
-  if (session.user.is_admin) { const b=document.createElement("button"); b.dataset.page="users"; b.textContent="用户管理"; document.querySelector("#sidebar").insertBefore(b, document.querySelector("#collapse")); }
-  const profile=document.createElement("button"); profile.id="profile-entry"; profile.dataset.page="profile"; profile.textContent=`${session.user.display_name || session.user.username}`; document.querySelector("#sidebar").insertBefore(profile, document.querySelector("#collapse"));
-  const first = [...document.querySelectorAll("#sidebar [data-page]")].find(b=>!b.hidden);
-  if (!first) {
-    document.querySelector("#title").textContent = "暂无可用功能";
-    document.querySelector("#content").innerHTML = `<section class="access-denied card"><div class="access-icon">🔒</div><h1>暂无功能权限</h1><p>当前账号还没有开放任何功能，请联系管理员授权后再访问工作台。</p><p class="muted">账号：${session.user.display_name || session.user.username}</p></section>`;
-    return;
-  }
+  document.querySelector("#profile-name").textContent = session.user.display_name || session.user.username;
+  document.querySelector("#profile-entry").hidden = false;
+  document.querySelector("#settings-entry").hidden = lacksModule("settings");
   pageHistory.length = 0;
-  await load(first.dataset.page);
+  await load("home");
 }
 document.querySelector("#page-back").onclick = () => {
   if (!pageHistory.length) return;
   pageHistory.pop();
-  const previous = pageHistory[pageHistory.length - 1] || "overview";
+  const previous = pageHistory[pageHistory.length - 1] || "home";
   restoringHistory = true;
   load(previous, { fromHistory: true }).finally(() => { restoringHistory = false; updateBackButton(); });
 };
