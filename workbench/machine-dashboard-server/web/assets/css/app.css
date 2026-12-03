@@ -1165,3 +1165,6 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 #titlebar .header-home:hover { background:var(--color-surface-muted); }
 #titlebar #title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media(max-width:650px) { #titlebar { padding:8px 16px; gap:6px; } #titlebar .header-profile { max-width:40%; } #titlebar .header-settings { padding:8px 10px; } #titlebar .header-home { padding:7px; } }
+
+/* Central assistant final replies are easier to read at a larger size. */
+.assistant-final-response{font-size:16px;line-height:1.8;white-space:pre-wrap;}

@@ -184,7 +184,7 @@ def handle(ctx):
             logger.info("central_ai.codex.begin model=%s", model)
             result = CodexCliClient(model=model, timeout=900).execute(
                 prompt, cwd=control_root, session_id=str(ctx.body.get("session_id") or "") or None,
-                config_overrides=config, ignore_user_config=True,
+                config_overrides=config, ignore_user_config=False,
                 on_event=on_event if streaming else None, cancel=lambda: disconnected)
             break
         except CodexCliError as exc:

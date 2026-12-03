@@ -13,7 +13,7 @@ class ViewContext:
 
 class ViewRouter:
     def __init__(self):
-        self._routes = {"GET": [], "POST": []}
+        self._routes = {"GET": [], "POST": [], "DELETE": []}
 
     def route(self, method: str, *patterns: str):
         def deco(fn):

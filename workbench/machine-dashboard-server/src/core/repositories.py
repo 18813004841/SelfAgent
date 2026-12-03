@@ -288,3 +288,41 @@ class ReviewExecutionRepository:
         with closing(connect()) as db, db:
             db.execute("DELETE FROM review_execution WHERE token=?", (token,))
 
+
+class CentralAiSessionRepository:
+    """中央服务器助手会话的共享存储。"""
+    def list(self):
+        with closing(connect()) as db:
+            rows = db.execute("SELECT * FROM central_ai_sessions ORDER BY updated_at DESC LIMIT 30").fetchall()
+            return [self._decode(row) for row in rows]
+
+    def get(self, session_id):
+        with closing(connect()) as db:
+            row = db.execute("SELECT * FROM central_ai_sessions WHERE id=?", (session_id,)).fetchone()
+            return self._decode(row) if row else None
+
+    def create(self, session_id, title):
+        with closing(connect()) as db:
+            db.execute("INSERT INTO central_ai_sessions(id,title) VALUES(?,?)", (session_id, title))
+            db.commit()
+            return self.get(session_id)
+
+    def update(self, session_id, *, title=None, state=None, codex_session_id=None, messages=None):
+        fields, values = [], []
+        for key, value in (("title", title), ("state", state), ("codex_session_id", codex_session_id)):
+            if value is not None: fields.append(key + "=?"); values.append(value)
+        if messages is not None: fields.append("messages_json=?"); values.append(json.dumps(messages, ensure_ascii=False))
+        if not fields: return self.get(session_id)
+        values.append(session_id)
+        with closing(connect()) as db:
+            db.execute("UPDATE central_ai_sessions SET " + ",".join(fields) + ",updated_at=CURRENT_TIMESTAMP WHERE id=?", values)
+            db.commit()
+        return self.get(session_id)
+
+    def delete(self, session_id):
+        with closing(connect()) as db:
+            db.execute("DELETE FROM central_ai_sessions WHERE id=?", (session_id,)); changed = db.total_changes; db.commit(); return changed > 0
+
+    @staticmethod
+    def _decode(row):
+        item = dict(row); item["messages"] = json.loads(item.pop("messages_json") or "[]"); return item
