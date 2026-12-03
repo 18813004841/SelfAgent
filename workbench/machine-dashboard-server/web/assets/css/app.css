@@ -303,7 +303,7 @@ button.primary { min-height: 40px; font-weight: 600; }
   gap: 14px;
 }
 .schedule-card {
-  height: 100px;
+  min-height: 100px;
   width: 100%;
   padding: 14px 18px;
   box-sizing: border-box;
@@ -374,19 +374,37 @@ button.primary { min-height: 40px; font-weight: 600; }
   border-radius: 12px;
   color: var(--color-text-subtle);
 }
-@media (max-width: 680px) {
-  .schedule-card {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+@media (max-width: 760px) {
+  .schedule-board .section-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
   }
+  .schedule-board .section-heading h2 { margin: 0; }
+  .schedule-board .section-heading .muted { grid-column: 1 / -1; }
+  .schedule-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+  .schedule-card h4,
   .schedule-meta {
-    flex-direction: column;
-    gap: 8px;
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .schedule-meta span { flex-wrap: wrap; }
+  .schedule-meta span,
+  .schedule-meta strong,
+  .schedule-status {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .schedule-status {
+    justify-self: start;
     margin-left: 0;
   }
+  .schedule-board #schedule-add,
+  .schedule-card .schedule-delete { min-height: 44px; }
 }
 .task-log {
   width: 100%;
@@ -1052,21 +1070,24 @@ body { line-height: 1.5; }
 /* Keep the assistant inside the workbench's existing content rhythm and skin tokens. */
 .central-page{width:100%;max-width:none}.central-page-heading{display:flex;align-items:center;margin-bottom:16px}.central-page-heading h1{font-size:26px;margin-bottom:4px;color:var(--color-text)}.central-page-heading .muted{margin:0;font-size:12px}.central-services{gap:14px}.central-service-card{min-height:84px;padding:14px 16px;border-radius:var(--skin-radius,12px);background:var(--color-surface);box-shadow:var(--shadow-card)}.service-icon{color:var(--color-primary);font-size:26px;width:38px}.service-copy h2{font-size:16px;margin-bottom:6px}.service-copy h2 b{background:var(--color-success-bg);color:var(--color-success-text)}.assistant-header{padding:14px 18px;background:var(--color-surface-muted);border-bottom-color:var(--color-border)}.assistant-header h2{font-size:20px}.assistant-header p{font-size:12px}.assistant-mark{width:34px;height:34px;background:var(--color-primary);font-size:20px}.assistant-layout{min-height:0;grid-template-columns:238px minmax(440px,1fr) 270px}.session-panel{padding:14px 10px;background:var(--color-surface-muted)}.new-session{font-size:14px;margin-bottom:14px}.chat-messages{min-height:380px;max-height:500px;padding:16px;background:var(--color-surface)}.chat-bubble{font-size:13px;margin-bottom:12px}.context-panel{padding:12px;background:var(--color-surface-muted)}.context-card h2{font-size:14px;padding:12px}.worker-item,.recent-item{padding:10px 12px}.central-client-tools{margin-top:12px;background:var(--color-surface-muted);box-shadow:none}.central-client-tools details>*:not(summary){margin-top:10px}@media(max-width:1100px){.assistant-layout{grid-template-columns:220px minmax(340px,1fr)}}
 
-/* The central dashboard fills the viewport; long lists and messages scroll inside their panels. */
-body:has(#content > .central-page) { height: 100vh; min-height: 0; overflow: hidden; }
-body:has(#content > .central-page) > main { height: 100%; min-height: 0; display: flex; flex-direction: column; }
-body:has(#content > .central-page) #titlebar { flex: none; }
-body:has(#content > .central-page) #content { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 24px; overflow: auto; }
-.central-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.central-page-heading, .central-services, .central-message, .central-client-tools { flex: none; }
-.central-client-tools { max-height: 28vh; overflow: auto; }
-.central-assistant { flex: 1; min-height: 180px; display: flex; flex-direction: column; }
-.central-assistant .assistant-header { flex: none; }
-.central-assistant .assistant-layout { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-.central-assistant .session-panel, .central-assistant .context-panel { min-height: 0; overflow: auto; }
-.central-assistant .chat-panel { min-height: 0; }
-.central-assistant .chat-messages { min-height: 0; max-height: none; overflow: auto; overflow-wrap: anywhere; }
+.central-assistant .chat-messages { overflow-wrap: anywhere; }
 .central-assistant .chat-heading, .central-assistant .chat-composer { flex: none; }
+/* Desktop panels keep their independent scrolling. */
+@media (width > 1080px), (width > 760px) and (orientation: landscape) {
+  body:has(#content > .central-page) { height: 100vh; min-height: 0; overflow: hidden; }
+  body:has(#content > .central-page) > main { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+  body:has(#content > .central-page) #titlebar { flex: none; }
+  body:has(#content > .central-page) #content { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 24px; overflow: auto; }
+  .central-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .central-page-heading, .central-services, .central-message, .central-client-tools { flex: none; }
+  .central-client-tools { max-height: 28vh; overflow: auto; }
+  .central-assistant { flex: 1; min-height: 180px; display: flex; flex-direction: column; }
+  .central-assistant .assistant-header { flex: none; }
+  .central-assistant .assistant-layout { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .central-assistant .session-panel, .central-assistant .context-panel { min-height: 0; overflow: auto; }
+  .central-assistant .chat-panel { min-height: 0; }
+  .central-assistant .chat-messages { min-height: 0; max-height: none; }
+}
 .session-item-title { display: flex; align-items: center; gap: 6px; }
 .session-item-title strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .session-item-title .session-rename { flex: none; padding: 2px 6px; border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; }
@@ -1074,11 +1095,6 @@ body:has(#content > .central-page) #content { flex: 1; min-height: 0; display: f
 @media (max-width: 1100px) {
   .central-assistant .assistant-layout { grid-template-rows: minmax(0, 1fr) minmax(0, 32%); }
   .central-assistant .context-panel { grid-template-columns: 1fr; }
-}
-@media (max-width: 700px) {
-  .central-assistant .assistant-layout { display: flex; flex-direction: column; overflow: auto; }
-  .central-assistant .session-panel, .central-assistant .context-panel { flex: none; max-height: 160px; }
-  .central-assistant .chat-panel { flex: 1 0 220px; }
 }
 .session-empty{padding:28px 10px;text-align:center;color:var(--color-text-subtle);font-size:12px}
 .assistant-trace{display:block;margin:4px 0;padding:4px 6px;color:#52647a;background:#eef3f9;border-left:3px solid #6b86a8;font-family:ui-monospace,monospace;font-size:11px;white-space:pre-wrap;word-break:break-word}
@@ -1168,3 +1184,79 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 
 /* Central assistant final replies are easier to read at a larger size. */
 .assistant-final-response{font-size:16px;line-height:1.8;white-space:pre-wrap;}
+
+@media (max-width: 760px), (max-width: 1080px) and (orientation: portrait) {
+  body { min-height: 100dvh; }
+  body > main { min-height: 0; }
+  #content {
+    padding: clamp(12px, 3vw, 24px);
+    overflow-wrap: anywhere;
+  }
+  .home-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  }
+  .home-card {
+    width: 100%;
+    height: auto;
+    min-height: 76px;
+  }
+  .home-card strong,
+  .home-card small { white-space: normal; }
+  .manage-actions,
+  .review-result,
+  .service-copy h2 { white-space: normal; }
+  .review-bar,
+  .review-main,
+  .analysis-workspace { grid-template-columns: minmax(0, 1fr); }
+  .review-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .analysis-left,
+  .analysis-progress { min-height: 0; }
+  .central-page .central-assistant { padding: 0; }
+  .central-assistant .assistant-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .central-assistant .chat-messages {
+    min-height: 120px;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 760px) {
+  #titlebar {
+    height: auto;
+    min-height: 60px;
+    padding: 8px 12px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  #titlebar .header-home,
+  #titlebar .header-settings,
+  #titlebar .page-back { min-height: 44px; }
+  #titlebar .page-back { min-width: 44px; }
+  #content :is(input, select, textarea) { font-size: 16px; }
+  #content :is(input, select, textarea, fieldset) { max-width: 100%; }
+  #content fieldset { min-inline-size: 0; }
+  #content pre { overflow: auto; }
+  .card,
+  .review-config,
+  .review-log-panel,
+  .review-header { padding: 14px; }
+  .auth-card { margin: 4vh auto; }
+  .profile-details div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .section-heading,
+  .review-config-actions,
+  .package-title-row,
+  .chat-heading,
+  .service-copy h2,
+  .service-actions { flex-wrap: wrap; }
+  .service-actions { margin-left: 0; }
+  .chat-composer input { min-width: 0; }
+  .central-client-tools label { flex-wrap: wrap; }
+  .central-client-tools input { flex-basis: 180px; min-width: 0; }
+}
