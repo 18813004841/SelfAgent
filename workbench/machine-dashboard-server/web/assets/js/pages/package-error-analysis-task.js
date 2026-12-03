@@ -37,7 +37,7 @@ export async function mount() {
   scope = createPageScope();
   const pageScope = scope;
   const q = s => document.querySelector(s);
-  const input=q("#analysis-input"), log=q("#analysis-log"), title=q("#analysis-detail-title"), status=q("#analysis-detail-status"), state=q("#analysis-output-state"), msg=q("#analysis-message"), finish=q("#finish-analysis"), pct=q("#progress-percent"), caption=q("#progress-caption"), run=q("#run-analysis");
+  const input=q("#analysis-input"), log=q("#analysis-log"), title=q("#analysis-detail-title"), status=q("#analysis-detail-status"), state=q("#analysis-output-state"), msg=q("#analysis-message"), pct=q("#progress-percent"), caption=q("#progress-caption"), run=q("#run-analysis");
   let polling = false, busy = false;
   const renderProgress = task => {
     const progress = progressForTask(task);
@@ -114,7 +114,6 @@ export async function mount() {
     } catch(e){msg.textContent=e.message;state.textContent="分析失败";}
     finally { busy=false; if (!polling) run.disabled=false; }
   };
-  finish.onclick=()=>{ window.dispatchEvent(new CustomEvent("workbench:navigate", {detail:"package-error-analysis"})); };
   try { if (!window.__analysisTaskId) render(null); else { const task=await read(window.__analysisTaskId); if (!["completed", "failed"].includes(task.status)) poll(task.id); } }
   catch(e){msg.textContent=e.message;state.textContent="读取失败";}
 }

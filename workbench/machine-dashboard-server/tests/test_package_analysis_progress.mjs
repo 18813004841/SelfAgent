@@ -16,7 +16,7 @@ assert.equal(progressForTask({events:[{message:"读取归档日志：开始"}]})
 
 const elements = new Map();
 function element() { return {textContent:"", value:"", style:{}, disabled:false, classList:{toggle(){}}, setAttribute(){}, querySelector(){return null;}}; }
-for (const id of ["analysis-input","analysis-log","analysis-detail-title","analysis-detail-status","analysis-output-state","analysis-message","finish-analysis","progress-fill","progress-percent","progress-caption","run-analysis"]) elements.set(`#${id}`, element());
+for (const id of ["analysis-input","analysis-log","analysis-detail-title","analysis-detail-status","analysis-output-state","analysis-message","progress-fill","progress-percent","progress-caption","run-analysis"]) elements.set(`#${id}`, element());
 const nodes = ["parse","archive","worker","analysis","save_result"].map(step=>({...element(),dataset:{step}}));
 const edges = ["parse-archive","archive-analysis","archive-worker","worker-analysis","worker-failure","analysis-save"].map(edge => {
   const classes = new Set();
