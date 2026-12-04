@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json, os, re, sys, threading, time
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 from pathlib import Path
 from typing import Any, TypedDict
 from core.Log.log_helper import get_view_logger
@@ -88,28 +89,43 @@ def parse_input(text: str) -> dict[str, Any]:
         result["bundle"] = f"{result['version']}.{result['build_number']}"
     return result
 
-def _safe_log_path(root: Path, candidate: Path) -> Path | None:
+def _safe_log_path(root: Path, candidate: Path, diagnostics: list[str] | None = None) -> Path | None:
+    reason = ""
     try:
         root = root.expanduser().resolve()
         path = candidate.expanduser().resolve(strict=True)
-        return path if path.is_file() and (root == path or root in path.parents) else None
-    except OSError:
-        return None
+        if root != path and root not in path.parents:
+            reason = "路径超出归档根目录，已拒绝读取"
+        elif not path.is_file():
+            reason = "不是普通文件"
+        else:
+            return path
+    except FileNotFoundError:
+        reason = "文件或上级目录不存在（请检查归档盘挂载和构建路径）"
+    except PermissionError:
+        reason = "访问被拒绝（请检查服务运行账号的权限）"
+    except (OSError, ValueError, RuntimeError) as exc:
+        reason = f"路径检查失败：{type(exc).__name__}，系统错误码 {getattr(exc, 'winerror', None) or getattr(exc, 'errno', None)}"
+    if diagnostics is not None:
+        diagnostics.append(f"{candidate.absolute()}：{reason}")
+    return None
 
 def _find_mounted_log(info: dict[str, Any]) -> tuple[Path | None, str]:
     bundle = info.get("bundle", "")
     branch = info.get("branch", "master")
     platform = info.get("platform", "Android")
     if not bundle or not re.fullmatch(r"[\w.\-]+", bundle):
-        return None, "mounted:missing-bundle"
+        return None, "mounted:missing-bundle；缺少有效 BundleVersion，无法生成归档日志文件名"
     names = [f"{bundle}.unity.log", f"{bundle}.Global.unity.log"]
-    for root_text in (os.environ.get("BUILD_PACKAGE_MAC_ROOT", "/Volumes/kg-hd/KoA"), os.environ.get("BUILD_PACKAGE_WINDOWS_ROOT", "/z/KoA")):
+    diagnostics = []
+    windows_root = "Z:/KoA" if os.name == "nt" else "/z/KoA"
+    for root_text in (os.environ.get("BUILD_PACKAGE_MAC_ROOT", "/Volumes/kg-hd/KoA"), os.environ.get("BUILD_PACKAGE_WINDOWS_ROOT", windows_root)):
         root = Path(root_text)
         for name in names:
             candidate = root / platform / "Master" / branch / name
-            safe = _safe_log_path(root, candidate)
+            safe = _safe_log_path(root, candidate, diagnostics)
             if safe: return safe, f"mounted:{safe}"
-    return None, "mounted:not-found"
+    return None, "mounted:not-found；归档候选路径检查结果：\n" + "\n".join(diagnostics)
 
 def _analyse_log(log: str, info: dict[str, Any]) -> dict[str, Any]:
     lines = log.splitlines()
@@ -181,13 +197,16 @@ def _parse_node(state: AnalysisState) -> dict[str, Any]:
 def _archive_node(state: AnalysisState) -> dict[str, Any]:
     task, info = state["task"], state["info"]
     log_text = None
+    _event(task, f"归档查找参数：platform={info.get('platform', 'Android')}"
+           f"{'（默认）' if 'platform' not in info else ''}，branch={info.get('branch', 'master')}"
+           f"{'（默认，未解析到分支）' if 'branch' not in info else ''}，bundle={info.get('bundle') or '缺失'}")
     log_path, source = _find_mounted_log(info)
     if log_path:
         try:
             log_text = log_path.read_text(encoding="utf-8", errors="replace")
             if not log_text.strip():
                 log_text = None
-                _event(task, "网盘日志为空，转入打包机", "warning")
+                _event(task, f"网盘日志为空：{log_path}，转入打包机", "warning")
             else:
                 _event(task, f"网盘日志查找完成：{source}")
                 _event(task, "使用网盘归档日志")
@@ -198,13 +217,19 @@ def _archive_node(state: AnalysisState) -> dict[str, Any]:
     return {"log_text": log_text}
 
 
+class _AnalysisFailure(RuntimeError):
+    """Controlled diagnostic safe to persist and display to the user."""
+
+
 def _worker_node(state: AnalysisState) -> dict[str, Any]:
     from integrations.codex_cli import CodexCliClient
+    from integrations.codex_cli.client import CodexCliError
 
     task, info = state["task"], state["info"]
     target, worktree = info.get("target_ip"), info.get("worktree_path")
     if not target or not worktree:
-        raise RuntimeError("缺少 target_ip 或 worktree_path，无法读取打包机日志")
+        missing = [key for key in ("target_ip", "worktree_path") if not info.get(key)]
+        raise _AnalysisFailure("缺少 " + "、".join(missing) + "，无法读取打包机日志。请补充打包机 IP 和工程路径，或提供可读取构建参数的 Jenkins 链接；FTP 下载地址不能替代打包机信息。")
     control_root = Path(__file__).resolve().parents[4] / "Tools" / "machine-control"
     mcp_python = control_root / ".venv" / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
     center = os.environ.get("MACHINE_CONTROL_SERVER_URL", f"http://127.0.0.1:{os.environ.get('MACHINE_CONTROL_PORT', '18765')}").rstrip("/")
@@ -229,9 +254,16 @@ def _worker_node(state: AnalysisState) -> dict[str, Any]:
             cwd=control_root, config_overrides=config, ignore_user_config=True,
         )
         response = json.loads(reply.text.strip())
-        task_id = response.get("task_id") if response.get("ok") is True else None
+        if not isinstance(response, dict):
+            raise _AnalysisFailure("Codex 返回的结果不是 JSON 对象")
+        if response.get("ok") is not True:
+            reason = response.get("error")
+            if not isinstance(reason, str) or reason not in {"目标 IP 未匹配到唯一且最近在线的 Worker", "中央服务器未返回任务 ID"}:
+                reason = "MCP 返回未成功状态，请检查中央服务器的日志读取任务记录"
+            raise _AnalysisFailure(str(reason))
+        task_id = response.get("task_id")
         if not isinstance(task_id, str) or not re.fullmatch(r"task_[A-Za-z0-9_-]+", task_id):
-            raise RuntimeError("Codex 未返回有效的中央服务器任务 ID")
+            raise _AnalysisFailure("Codex 未返回有效的中央服务器任务 ID")
         _event(task, "MCP 读取任务已提交，等待中央服务器结果")
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
@@ -240,19 +272,36 @@ def _worker_node(state: AnalysisState) -> dict[str, Any]:
             workers = _json_request(center + "/api/workers", token).get("workers", [])
             matched = [w for w in workers if w.get("machine_id") == remote.get("machine_id") and target in (w.get("meta", {}).get("local_ips", []) or [])]
             if int(remote.get("created_at") or 0) < started_ms - 1000 or remote.get("kind") != "read_build_log" or payload.get("worktree_path") != worktree or payload.get("relative_path") != "Game/BuildFolder/BuildTemporary/Unity.log" or len(matched) != 1:
-                raise RuntimeError("中央服务器任务与目标机器或日志路径不匹配")
+                raise _AnalysisFailure("中央服务器任务与目标机器或日志路径不匹配（校验任务时间、任务类型、工程路径、Unity.log 相对路径及 Worker IP）；已拒绝使用该日志")
             if remote.get("status") in {"succeeded", "failed", "cancelled"}:
                 result = remote.get("result") or {}
                 text = result.get("text")
                 if remote.get("status") == "succeeded" and result.get("ok") and isinstance(text, str) and text.strip():
                     _event(task, "Worker 日志读取完成，使用在线 Worker 日志（请核对构建版本）")
                     return {"log_text": text}
-                raise RuntimeError("打包机日志读取失败或为空")
+                raise _AnalysisFailure(f"打包机任务 {task_id} 状态={remote.get('status')}；" + ("返回的日志为空或格式无效" if remote.get("status") == "succeeded" else "未成功读取日志，请查看中央服务器中该任务的错误记录"))
             time.sleep(1)
-        raise RuntimeError("等待打包机日志超时；远程任务可能仍在执行")
+        raise _AnalysisFailure(f"等待打包机日志超时（120 秒），任务 {task_id}；远程任务可能仍在执行")
     except Exception as exc:
         logger.warning("package_analysis.worker.failed task_id=%s error_type=%s", task["id"], type(exc).__name__)
-        raise RuntimeError("通过 Codex 和中央服务器 MCP 获取打包机日志失败，请检查服务与目标机器配置") from exc
+        if isinstance(exc, _AnalysisFailure):
+            reason = str(exc)
+        elif isinstance(exc, HTTPError):
+            reason = f"中央服务器 HTTP {exc.code}（请检查服务、认证和接口权限）"
+        elif isinstance(exc, (TimeoutError, URLError)):
+            reason = f"中央服务器连接失败或超时（{type(exc).__name__}），请检查服务地址和网络"
+        elif isinstance(exc, json.JSONDecodeError):
+            reason = "Codex 或中央服务器返回了无效 JSON"
+        elif isinstance(exc, CodexCliError):
+            message = str(exc)
+            if message in {"找不到 Codex CLI，请安装 codex 并加入 PATH", "Codex 检查已取消", "Codex 检查超时", "Codex 未返回审查结果"}:
+                reason = message
+            else:
+                exit_code = re.match(r"Codex 进程失败，退出码 (-?\d+)", message)
+                reason = exit_code.group(0) if exit_code else "Codex CLI 启动或执行失败，请检查 CLI 运行日志"
+        else:
+            reason = f"日志读取执行异常（{type(exc).__name__}），请检查 Codex CLI 与中央服务器运行日志"
+        raise _AnalysisFailure(f"通过 Codex 和中央服务器 MCP 获取打包机日志失败：{reason}") from exc
 
 
 def _analysis_node(state: AnalysisState) -> dict[str, Any]:
@@ -284,7 +333,8 @@ def _logged_node(name, label, node):
             output = node(state)
         except Exception as exc:
             elapsed_ms = round((time.monotonic() - started) * 1000)
-            _event(task, f"{label}：结束，执行失败（{type(exc).__name__}，耗时 {elapsed_ms} ms）", "failed", data={"node": name, "phase": "failed"})
+            reason = str(exc) if isinstance(exc, _AnalysisFailure) else type(exc).__name__
+            _event(task, f"{label}：结束，执行失败：{reason}（耗时 {elapsed_ms} ms）", "failed", data={"node": name, "phase": "failed"})
             logger.error("package_analysis.node.failed task_id=%s node=%s elapsed_ms=%s error_type=%s", task["id"], name, elapsed_ms, type(exc).__name__)
             raise
         elapsed_ms = round((time.monotonic() - started) * 1000)

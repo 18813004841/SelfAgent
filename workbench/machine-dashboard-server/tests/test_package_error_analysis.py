@@ -16,6 +16,72 @@ from package_error_analysis import pipeline
 
 
 class AnalysisGraphTests(unittest.TestCase):
+    def test_archive_diagnostics_list_paths_and_defaults(self):
+        task = {"id": "test", "events": []}
+        with patch.object(pipeline, "_save"), patch.object(Path, "resolve", side_effect=FileNotFoundError), \
+             patch.dict(os.environ, {"BUILD_PACKAGE_WINDOWS_ROOT": "Z:/KoA"}):
+            pipeline._archive_node({"task": task, "info": {"bundle": "1.2"}})
+        output = "\n".join(e["message"] for e in task["events"])
+        self.assertIn("branch=master（默认", output)
+        self.assertIn(str(Path("Z:/KoA/Android/Master/master/1.2.unity.log")), output)
+        self.assertIn("1.2.Global.unity.log", output)
+        self.assertIn("文件或上级目录不存在", output)
+
+    def test_archive_access_denied_is_distinct(self):
+        reasons = []
+        with patch.object(Path, "resolve", side_effect=PermissionError):
+            self.assertIsNone(pipeline._safe_log_path(Path("Z:/KoA"), Path("Z:/KoA/test.log"), reasons))
+        self.assertIn("访问被拒绝", reasons[0])
+
+    def test_missing_worker_parameter_names_only_missing_field(self):
+        with self.assertRaisesRegex(RuntimeError, "缺少 worktree_path"):
+            pipeline._worker_node({"task": {}, "info": {"target_ip": "10.0.0.1"}})
+
+    def test_worker_errors_are_specific_and_do_not_echo_response(self):
+        task = {"id": "test", "events": []}
+        state = {"task": task, "info": {"target_ip": "10.0.0.1", "worktree_path": "/project"}}
+        cases = [
+            ('not-json secret-value', "无效 JSON"),
+            ('{"ok":false,"error":"目标 IP 未匹配到唯一且最近在线的 Worker"}', "目标 IP 未匹配"),
+            ('{"ok":false,"error":{"token":"secret-value"}}', "MCP 返回未成功状态"),
+            ('{"ok":true,"task_id":"bad-id"}', "未返回有效"),
+        ]
+        for response, expected in cases:
+            with self.subTest(expected=expected), patch.object(pipeline, "_save"), \
+                 patch("integrations.codex_cli.CodexCliClient.execute", return_value=SimpleNamespace(text=response)):
+                with self.assertRaises(RuntimeError) as caught:
+                    pipeline._worker_node(state)
+                self.assertIn(expected, str(caught.exception))
+                self.assertNotIn("secret-value", str(caught.exception))
+
+    def test_graph_persists_failure_reason_in_events_and_error(self):
+        task = {"id": "test", "status": "queued", "events": [], "result": {}}
+        with patch.object(pipeline, "_load", return_value=task), patch.object(pipeline, "_save"), \
+             patch.object(pipeline, "resolve_jenkins", return_value={}), \
+             patch.object(pipeline, "_find_mounted_log", return_value=(None, "mounted:not-found；Z:/KoA/test.log：不存在")):
+            pipeline._run("test", "bundle: 1.2")
+        self.assertEqual(task["status"], "failed")
+        self.assertIn("缺少 target_ip、worktree_path", task["error"])
+        failures = [e for e in task["events"] if e.get("data", {}).get("phase") == "failed"]
+        self.assertIn(task["error"], failures[0]["message"])
+
+    def test_network_and_cli_errors_keep_safe_details(self):
+        from urllib.error import HTTPError
+        from integrations.codex_cli.client import CodexCliError
+        state = {"task": {"id": "test", "events": []}, "info": {"target_ip": "10.0.0.1", "worktree_path": "/project"}}
+        cases = [
+            (HTTPError("http://secret-value", 403, "secret-value", {}, None), "HTTP 403"),
+            (CodexCliError("Codex 检查超时"), "Codex 检查超时"),
+            (CodexCliError("Codex 进程失败，退出码 7 secret-value"), "退出码 7"),
+        ]
+        for error, expected in cases:
+            with self.subTest(expected=expected), patch.object(pipeline, "_save"), \
+                 patch("integrations.codex_cli.CodexCliClient.execute", side_effect=error):
+                with self.assertRaises(RuntimeError) as caught:
+                    pipeline._worker_node(state)
+                self.assertIn(expected, str(caught.exception))
+                self.assertNotIn("secret-value", str(caught.exception))
+
     def run_task(self, path, responses=None):
         task = {"id": "test", "status": "queued", "events": [], "result": {}}
         calls = []

@@ -117,6 +117,8 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-04 | 打包分析失败输出实际归档候选路径及不可用原因、参数默认值和缺失项；Worker 保留受控失败原因及网络状态，不回显原始凭据或完整外部响应 | `src/package_error_analysis/pipeline.py` |
+| 2026-12-04 | 打包分析在 Windows 上的默认归档根目录为 `Z:\KoA`；其他系统保留 `/z/KoA`，仍可通过 `BUILD_PACKAGE_WINDOWS_ROOT` 覆盖；Mac 归档根目录约定不变 | `src/package_error_analysis/pipeline.py` |
 | 2026-12-03 | 服务器功能维护的新建及恢复回合均显式使用工作台工程目录和 Codex 内置工作区权限配置；Windows 后台回合启用原生非提权沙箱 | `src/core/server_codex.py`、`src/integrations/codex_cli/client.py` |
 | 2026-12-03 | 服务器功能维护仅管理员可用；每个账号的会话独立保存，不同会话可并行执行 Codex CLI 修改任务，同一会话只允许一个执行回合；运行状态和删除保护按会话判断 | `src/view/server_codex_view.py`、`src/core/server_codex.py` |
 | 2026-12-03 | Windows 重启时同步关闭已确认由工作台或 Local Agent 批处理入口开启的专用控制台，保留交互式终端 | `src/restart_workbench.py` |
