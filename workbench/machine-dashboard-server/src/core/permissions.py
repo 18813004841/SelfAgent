@@ -37,7 +37,7 @@ def module_for_path(path):
         # Codex task detail is part of the local-codex feature.  It is a
         # separate page fragment, but must use the same module permission as
         # the task list; otherwise opening a task is rejected with 403.
-        if page == "project-37-maintenance":
+        if page in {"project-37-maintenance", "server-codex"}:
             return "server-maintenance"
         if page == "local-codex-task":
             return "local-codex"

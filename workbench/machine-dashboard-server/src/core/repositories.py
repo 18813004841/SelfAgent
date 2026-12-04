@@ -326,3 +326,67 @@ class CentralAiSessionRepository:
     @staticmethod
     def _decode(row):
         item = dict(row); item["messages"] = json.loads(item.pop("messages_json") or "[]"); return item
+
+
+class ServerCodexSessionRepository:
+    """服务器维护会话按账号读写，Codex 会话 ID 由服务端写入。"""
+
+    def list(self, user_id):
+        with closing(connect()) as db:
+            rows = db.execute(
+                "SELECT id, title, updated_at FROM server_codex_sessions WHERE user_id=? ORDER BY updated_at DESC, rowid DESC",
+                (user_id,),
+            )
+            return [dict(row) for row in rows]
+
+    def get(self, user_id, session_id):
+        with closing(connect()) as db:
+            row = db.execute(
+                "SELECT * FROM server_codex_sessions WHERE user_id=? AND id=?", (user_id, session_id)
+            ).fetchone()
+            if row is None:
+                return None
+            item = dict(row)
+            item["messages"] = json.loads(item.pop("messages_json"))
+            return item
+
+    def create(self, user_id, title):
+        session_id = uuid.uuid4().hex
+        with closing(connect()) as db, db:
+            db.execute(
+                "INSERT INTO server_codex_sessions(id,user_id,title) VALUES(?,?,?)",
+                (session_id, user_id, title),
+            )
+        return session_id
+
+    def save_messages(self, user_id, session_id, messages):
+        with closing(connect()) as db, db:
+            db.execute(
+                """UPDATE server_codex_sessions SET messages_json=?, updated_at=CURRENT_TIMESTAMP
+                   WHERE user_id=? AND id=?""",
+                (json.dumps(messages, ensure_ascii=False), user_id, session_id),
+            )
+
+    def rename(self, user_id, session_id, title):
+        with closing(connect()) as db, db:
+            updated = db.execute(
+                "UPDATE server_codex_sessions SET title=? WHERE user_id=? AND id=?",
+                (title, user_id, session_id),
+            )
+            return updated.rowcount == 1
+
+    def delete(self, user_id, session_id):
+        with closing(connect()) as db, db:
+            deleted = db.execute(
+                "DELETE FROM server_codex_sessions WHERE user_id=? AND id=?",
+                (user_id, session_id),
+            )
+            return deleted.rowcount == 1
+
+    def bind_codex(self, user_id, session_id, codex_id):
+        with closing(connect()) as db, db:
+            db.execute(
+                """UPDATE server_codex_sessions SET codex_session_id=?
+                   WHERE user_id=? AND id=? AND codex_session_id IS NULL""",
+                (codex_id, user_id, session_id),
+            )

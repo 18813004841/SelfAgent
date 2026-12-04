@@ -32,6 +32,16 @@ Windows 重启时也会关闭由 `一键启动.bat` 或 `start-local-agent.bat` 
 
 管理员可以在任意客户机浏览器点击工作台顶栏的「重启服务器」。同源 POST 由服务器启动独立的重启进程，页面通过状态接口等待工作台和服务器侧 Local Agent 的健康检查结果。重启状态位于工作台用户数据根目录下的 `run`，操作日志沿用工作台日志配置。部署新代码后，可先在服务器运行重启工具加载新接口和页面。
 
+## 服务器功能维护
+
+管理员可从首页进入「服务器功能维护」，创建独立会话并发送开发或排查请求。选中已有会话后，可以点击「重命名」修改显示名称。每个会话在首次发送时绑定服务器端的 Codex CLI 会话，后续消息恢复同一上下文。会话与消息按账号保存在现有工作台 SQLite 数据库，刷新页面或重启工作台后仍可打开。
+
+重命名通过页面内名称表单保存，不依赖浏览器弹窗。点击「删除会话」后需在页面内确认；删除仅移除本人在工作台保存的会话与消息，不删除 Codex CLI 自身历史或工程文件。正在执行维护的会话不能删除，删除后选择剩余会话，全部删除后显示新建提示。
+
+页面通过 `POST /api/server-maintenance/codex/sessions/{id}/rename` 提交 `{title}`，通过同一会话的 `/delete` 提交 `{}`；均携带 `X-Workbench-Action: server-codex`，沿用管理员认证。成功返回 `200 {ok: true}`（重命名另返回 `title`），本人会话不存在返回 404，参数错误返回 400，执行中删除返回 409。删除复用服务端维护锁与现有 SQLite 仓储，不新增存储或跨项目依赖。验证命令：`python -m unittest discover -s tests -p test_server_codex_sessions.py`、`node tests/test_server_codex_sessions.mjs`。
+
+需要在运行工作台的服务器账号下安装并登录支持命名权限配置的 Codex CLI。工作台从 `WORKBENCH_CODEX_EXECUTABLE` 或该账号的 PATH 解析 CLI，并沿用该账号的 CLI 登录和配置。新会话与续聊都显式使用 `machine-dashboard-server` 工作目录和内置可写的 `:workspace` 权限配置。Windows 后台进程使用原生 `unelevated` 沙箱，各会话共用同一工作目录并串行执行。若命令仍被策略拒绝，请核对服务器运行账号的 CLI 沙箱和系统策略配置。页面显示任务结果后，可从顶栏重启服务器验证修改。
+
 ## 局域网访问与客户机配置
 
 局域网部署使用 `一键启动.bat`，服务端监听 `0.0.0.0:18888`。其他电脑浏览器访问服务端实际局域网地址，例如 `http://192.168.1.10:18888`；每台客户机还需在本机运行 `workbench/machine-dashboard-client/setup-client.ps1 -DashboardUrl http://192.168.1.10:18888 -Start`。浏览器的目录选择、中央客户端和本地 Codex 请求均由该客户机的 `127.0.0.1:18991` Local Agent 执行，服务端不读取客户机路径。
@@ -41,3 +51,7 @@ Windows 重启时也会关闭由 `一键启动.bat` 或 `start-local-agent.bat` 
 ## Jenkins 权限管理
 
 工作台管理员可查询和修改 Jenkins 全局矩阵中直接赋予用户的权限。在运行工作台服务的系统账号配置目录下编辑服务端配置 `config/server-settings.json`，保留现有字段，加入 `"jenkins_management": {"username":"管理账号","password":"密码或 API Token"}`。Windows 默认路径为 `%LOCALAPPDATA%\LocalWorkbench\config\server-settings.json`。服务进程的 `JENKINS_MANAGEMENT_USERNAME` 和 `JENKINS_MANAGEMENT_PASSWORD` 如已设置，分别优先于配置文件；更改环境变量需重启服务。此文件包含明文凭据，请限制访问权限，不要提交到版本库。Jenkins 管理账号需要 Script Console 访问权限，不支持的授权策略或无法识别的旧权限项不会被修改。
+
+服务器开发对话的重命名和删除以紧凑图标按钮显示在左侧当前选中会话条目的右侧，与会话名称同一行，表单与删除确认也位于左侧。原有接口及执行中禁止删除的行为不变。
+
+处理过程复用 Codex CLI 的 `on_event` 回调，随当前用户消息的可选 `progress` 数组保存在原有 SQLite `messages_json` 中。`GET /api/server-maintenance/codex/sessions/{id}` 在原有 `session.messages` 内返回这些条目（`type`、`text`、`status`），不新增路由或表结构。页面执行期间每两秒刷新，完成、失败或重启后保留已保存的过程；旧消息无该字段时照常显示。展示公开回复、命令及输出摘要、工具名称、文件路径与回合状态，不保存原始工具参数或配置；每回合保留最近 200 条，每条摘要最多 1200 字符。关闭页面停止轮询，服务端维护仍继续执行。

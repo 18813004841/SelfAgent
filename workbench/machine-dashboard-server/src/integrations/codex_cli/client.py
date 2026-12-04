@@ -31,7 +31,7 @@ class CodexCliClient:
     """执行一次 Codex CLI 任务；不启动或管理 app-server。"""
 
     def __init__(self, *, executable: str | None = None, model: str | None = None,
-                 sandbox: str = "read-only", timeout: float = 900) -> None:
+                 sandbox: str | None = "read-only", timeout: float = 900) -> None:
         self.executable = executable or os.environ.get("WORKBENCH_CODEX_EXECUTABLE")
         self.model = model
         self.sandbox = sandbox
@@ -47,21 +47,26 @@ class CodexCliClient:
                 cancel: Callable[[], bool] | None = None,
                 on_event: Callable[[dict[str, Any]], None] | None = None,
                 config_overrides: dict[str, str] | None = None,
-                ignore_user_config: bool = False) -> CodexCliResult:
+                ignore_user_config: bool = False,
+                pin_resume_cwd: bool = False) -> CodexCliResult:
         project = Path(cwd).resolve()
         command = self.resolve_executable()
         args = [command, "exec"]
         if ignore_user_config:
             args.append("--ignore-user-config")
         if session_id:
+            if pin_resume_cwd:
+                # --cd belongs to exec and must precede the resume subcommand.
+                args += ["-C", str(project)]
             args += ["resume", session_id]
         args += ["--json", "--skip-git-repo-check"]
         if not session_id:
             args += ["-C", str(project)]
-        if session_id:
-            args += ["-c", f"sandbox_mode={json.dumps(self.sandbox)}"]
-        else:
-            args += ["-s", self.sandbox]
+        if self.sandbox is not None:
+            if session_id:
+                args += ["-c", f"sandbox_mode={json.dumps(self.sandbox)}"]
+            else:
+                args += ["-s", self.sandbox]
         if self.model:
             args += ["-m", self.model]
         for key, value in (config_overrides or {}).items():

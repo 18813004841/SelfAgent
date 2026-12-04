@@ -20,6 +20,8 @@
 
 | 场景 | 入口 | 现状 |
 | --- | --- | --- |
+| 2026-12-04 | 服务器开发对话的重命名、删除以两个紧凑图标按钮内嵌于左侧选中会话条目的右侧，与名称同一行；Codex 公开执行事件摘要保存在当前用户消息的 progress 中，沿用会话状态轮询返回，完成和失败后保留 | `src/core/server_codex.py`、`web/assets/js/pages/server-codex.js` |
+| 2026-12-03 | 服务器功能维护通过页面内表单重命名、确认删除本人会话；删除复用维护执行锁，正在执行的会话拒绝删除 | `src/view/server_codex_view.py`、`src/core/server_codex.py`、`web/assets/js/pages/server-codex.js` |
 | 通用应用日志 | `src/core/Log.AppLogger`、`core.Log.log_helper.get_default_logger` | 读取 `core.settings` 的等级、调试开关和日志根目录 |
 | View 接口日志 | `core.Log.log_helper.get_view_logger` 或 `src/view/logging.py` 的 `get_logger` | 区分接口生命周期与功能调试日志 |
 | 代码检查 | `core.Log.log_helper.get_code_review_logger` | 写入代码检查功能目录 |
@@ -115,6 +117,8 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-03 | 服务器功能维护的新建及恢复回合均显式使用工作台工程目录和 Codex 内置工作区权限配置；Windows 后台回合启用原生非提权沙箱 | `src/core/server_codex.py`、`src/integrations/codex_cli/client.py` |
+| 2026-12-03 | 服务器功能维护仅管理员可用；每个账号的会话独立保存，同一服务端工程串行执行 Codex CLI 修改任务 | `src/view/server_codex_view.py`、`src/core/server_codex.py` |
 | 2026-12-03 | Windows 重启时同步关闭已确认由工作台或 Local Agent 批处理入口开启的专用控制台，保留交互式终端 | `src/restart_workbench.py` |
 | 2026-12-03 | 顶栏服务器重启仅允许管理员触发；服务器重启工具等待工作台和服务器侧 Local Agent 退出后重新启动，并记录两者的启动结果 | `src/view/restart_view.py`、`src/restart_workbench.py` |
 | 2026-11-25 | 打包报错分析使用 LangGraph 编排归档优先及 Worker 回退，任务状态仍保存在工作台 SQLite | `src/package_error_analysis/pipeline.py` |

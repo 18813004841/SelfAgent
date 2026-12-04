@@ -5,6 +5,7 @@ const pageTitles = {
   "code-review": "代码检查",
   tasks: "任务",
   "server-maintenance": "服务器开发维护",
+  "server-codex": "服务器功能维护",
   "project-37-maintenance": "37工程维护",
   frontend: "前端模块",
   "package-error-analysis": "打包报错分析",
@@ -30,6 +31,7 @@ const pageModules = {
   tasks: () => import("./pages/tasks.js"),
   frontend: () => import("./pages/frontend.js"),
   "project-37-maintenance": () => import("./pages/project-37-maintenance.js"),
+  "server-codex": () => import("./pages/server-codex.js"),
   "package-error-analysis": () => import("./pages/package-error-analysis.js"),
   "package-error-analysis-task": () => import("./pages/package-error-analysis-task.js"),
   store: () => import("./pages/store.js"),
@@ -53,6 +55,7 @@ const levels = {user:1, advanced:2, developer:3, admin:4};
 function lacksModule(page) {
   if (!currentUser) return false;
   if (page === "users") return !currentUser.is_admin || !currentUser.modules?.includes("manage");
+  if (page === "server-codex") return !currentUser.is_admin;
   const aliases = {"project-37-maintenance": "server-maintenance", "package-error-analysis": "frontend", "package-error-analysis-task": "frontend", "skin-store": "store", "local-codex-task": "local-codex"};
   if (["home", "profile", "jenkins", "login"].includes(page)) return false;
   const module = aliases[page] || page;

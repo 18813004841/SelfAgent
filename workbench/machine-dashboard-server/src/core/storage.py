@@ -155,6 +155,12 @@ def connect():
       codex_session_id TEXT, messages_json TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS server_codex_sessions (
+      id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL, codex_session_id TEXT, messages_json TEXT NOT NULL DEFAULT '[]',
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS server_codex_sessions_user ON server_codex_sessions(user_id, updated_at);
     """)
     # 为任务进度和取消操作增加字段；已有安装启动时自动获得新字段。
     migrate_roles = "role" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}

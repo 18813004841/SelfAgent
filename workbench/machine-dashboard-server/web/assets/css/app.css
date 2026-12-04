@@ -1261,3 +1261,32 @@ body:has(.workbench-home) #titlebar #title { display:none; }
   .central-client-tools label { flex-wrap: wrap; }
   .central-client-tools input { flex-basis: 180px; min-width: 0; }
 }
+
+.server-codex-layout { display:grid; grid-template-columns:minmax(160px, 240px) minmax(0, 1fr); padding:0; overflow:hidden; }
+.server-codex .session-panel h2 { font-size:14px; }
+.server-codex .session-item { text-align:left; overflow-wrap:anywhere; }
+.server-codex .chat-heading p { margin:6px 0 0; }
+.server-codex .chat-bubble { white-space:pre-wrap; overflow-wrap:anywhere; }
+.server-codex .chat-composer { align-items:flex-end; }
+.server-codex .chat-composer textarea { flex:1; min-width:0; resize:vertical; }
+.server-codex-status { min-height:1.5em; margin:0; padding:0 16px; }
+.server-codex #server-codex-name-form,
+.server-codex #server-codex-delete-confirm { padding:12px 16px; border-bottom:1px solid var(--color-border); }
+.server-codex #server-codex-name { max-width:100%; box-sizing:border-box; }
+@media(max-width:760px) {
+  .server-codex-layout { grid-template-columns:minmax(0, 1fr); }
+  .server-codex .session-list { max-height:160px; overflow:auto; }
+  .server-codex .session-panel { border-right:0; border-bottom:1px solid var(--color-border); }
+  .server-codex .chat-messages { min-height:220px; }
+}
+
+.server-codex-session { position:relative; min-width:0; }
+.server-codex-session > .session-item { width:100%; min-height:44px; box-sizing:border-box; }
+.server-codex-session.active > .session-item { padding-right:76px; }
+.server-codex-actions { position:absolute; right:6px; top:50%; transform:translateY(-50%); display:flex; gap:4px; }
+.server-codex-actions[hidden] { display:none; }
+.server-codex-actions button { display:grid; place-items:center; width:28px; height:28px; padding:0; border:0; border-radius:6px; background:transparent; font-size:18px; line-height:1; }
+.server-codex-actions button:hover:not(:disabled) { background:var(--color-surface); color:var(--color-primary); }
+.server-codex-actions #server-codex-delete:hover:not(:disabled) { color:#d8403d; }
+.server-codex-progress { max-height:360px; overflow:auto; }
+.server-codex-progress .assistant-trace { display:block; white-space:pre-wrap; overflow-wrap:anywhere; }

@@ -1,0 +1,280 @@
+import { createPageScope } from "../shared/page-scope.js";
+
+const endpoint = "/api/server-maintenance/codex/sessions";
+let scope;
+
+export async function mount(root) {
+  const page = scope = createPageScope();
+  const list = root.querySelector("#server-codex-list");
+  const actions = root.querySelector("#server-codex-actions");
+  const title = root.querySelector("#server-codex-title");
+  const status = root.querySelector("#server-codex-status");
+  const messages = root.querySelector("#server-codex-messages");
+  const create = root.querySelector("#server-codex-new");
+  const rename = root.querySelector("#server-codex-rename");
+  const remove = root.querySelector("#server-codex-delete");
+  const nameForm = root.querySelector("#server-codex-name-form");
+  const nameInput = root.querySelector("#server-codex-name");
+  const nameSave = nameForm.querySelector("button[type=submit]");
+  const nameCancel = root.querySelector("#server-codex-name-cancel");
+  const deleteConfirm = root.querySelector("#server-codex-delete-confirm");
+  const deleteSubmit = root.querySelector("#server-codex-delete-submit");
+  const deleteCancel = root.querySelector("#server-codex-delete-cancel");
+  const form = root.querySelector("#server-codex-form");
+  const input = root.querySelector("#server-codex-input");
+  const send = form.querySelector("button[type=submit]");
+  let active;
+  let generation = 0;
+  let rendering = "";
+  let sending = false;
+  let running = false;
+  let loading = false;
+  let renaming = false;
+  let deleting = false;
+  let creating = false;
+
+  async function request(path = "", body) {
+    const options = body === undefined ? {cache: "no-store"} : {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Workbench-Action": "server-codex"},
+      body: JSON.stringify(body),
+    };
+    const response = await page.fetch(endpoint + path, options);
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "请求失败");
+    return data;
+  }
+
+  function updateInput() {
+    const busy = sending || renaming || deleting || creating;
+    input.disabled = send.disabled = !active || loading || busy || running;
+    actions.hidden = !active;
+    rename.disabled = !active || busy;
+    remove.disabled = !active || loading || busy || running;
+    create.disabled = busy;
+    nameInput.disabled = nameSave.disabled = nameCancel.disabled = busy;
+    deleteSubmit.disabled = !active || busy || running;
+    deleteCancel.disabled = deleting;
+  }
+
+  function render(session) {
+    title.textContent = session.title;
+    running = session.running;
+    const contents = JSON.stringify(session.messages);
+    if (contents !== rendering) {
+      rendering = contents;
+      const bubbles = session.messages.flatMap(message => {
+        const bubble = document.createElement("div");
+        bubble.className = message.role === "user" ? "chat-bubble user" : "chat-bubble assistant";
+        bubble.textContent = message.text;
+        if (!message.progress?.length) return [bubble];
+        const trace = document.createElement("div");
+        trace.className = "chat-bubble assistant server-codex-progress";
+        const heading = document.createElement("strong");
+        heading.textContent = "处理过程";
+        const entries = message.progress.map(event => {
+          const line = document.createElement("div");
+          line.className = "assistant-trace";
+          line.textContent = [event.type, event.status, event.text].filter(Boolean).join(" · ");
+          return line;
+        });
+        trace.replaceChildren(heading, ...entries);
+        return [bubble, trace];
+      });
+      messages.replaceChildren(...bubbles);
+      messages.scrollTop = messages.scrollHeight;
+    }
+    status.textContent = running ? "Codex 正在维护服务器工程…" : (
+      session.interrupted ? "上一轮维护已中断，可以继续发送消息。" : ""
+    );
+  }
+
+  async function readSession() {
+    const version = generation;
+    loading = true;
+    updateInput();
+    try {
+      const {session} = await request("/" + active);
+      if (version === generation) render(session);
+    } catch (error) {
+      if (version === generation) status.textContent = error.message;
+    } finally {
+      if (version === generation) {
+        loading = false;
+        updateInput();
+      }
+    }
+  }
+
+  async function select(id) {
+    if (sending || renaming || deleting || creating) return;
+    nameForm.hidden = deleteConfirm.hidden = true;
+    if (id !== active) input.value = "";
+    active = id;
+    generation++;
+    running = false;
+    rendering = "";
+    messages.replaceChildren();
+    status.textContent = "正在加载会话…";
+    for (const button of list.querySelectorAll(".session-item")) {
+      const selected = button.dataset.id === id;
+      button.classList.toggle("active", selected);
+      button.parentElement.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+      if (selected) button.parentElement.append(actions);
+    }
+    await readSession();
+  }
+
+  async function loadList(preferred) {
+    const {sessions} = await request();
+    list.before(actions);
+    list.replaceChildren(...sessions.map(session => {
+      const row = document.createElement("div");
+      row.className = "server-codex-session";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "session-item";
+      button.dataset.id = session.id;
+      button.textContent = session.title;
+      button.onclick = () => select(session.id);
+      row.append(button);
+      return row;
+    }));
+    const id = sessions.find(session => session.id === preferred)?.id || sessions[0]?.id;
+    if (id) await select(id);
+    else {
+      active = undefined;
+      generation++;
+      loading = running = false;
+      rendering = "";
+      messages.replaceChildren();
+      title.textContent = "服务器功能维护";
+      input.value = "";
+      status.textContent = "新建会话后开始维护。";
+      updateInput();
+    }
+  }
+
+  create.onclick = async () => {
+    if (create.disabled) return;
+    creating = true;
+    updateInput();
+    try {
+      const {id} = await request("", {title: "新的维护会话"});
+      creating = false;
+      await loadList(id);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      creating = false;
+      updateInput();
+    }
+  };
+
+  rename.onclick = () => {
+    if (rename.disabled) return;
+    deleteConfirm.hidden = true;
+    nameForm.hidden = false;
+    nameInput.value = title.textContent;
+    nameInput.focus();
+    nameInput.select();
+  };
+  nameCancel.onclick = () => { nameForm.hidden = true; };
+  nameForm.onsubmit = async event => {
+    event.preventDefault();
+    if (nameSave.disabled || !active) return;
+    const id = active;
+    const name = nameInput.value.trim();
+    if (!name || name.length > 100) {
+      status.textContent = "会话名称需要填写，长度不能超过 100 个字符";
+      return;
+    }
+    renaming = true;
+    updateInput();
+    try {
+      const result = await request("/" + id + "/rename", {title: name});
+      if (active === id) {
+        generation++;
+        loading = false;
+        title.textContent = result.title;
+      }
+      const item = [...list.querySelectorAll(".session-item")].find(button => button.dataset.id === id);
+      if (item) item.textContent = result.title;
+      nameForm.hidden = true;
+    } catch (error) {
+      if (active === id) status.textContent = error.message;
+    } finally {
+      renaming = false;
+      updateInput();
+    }
+  };
+
+  remove.onclick = () => {
+    if (remove.disabled) return;
+    nameForm.hidden = true;
+    deleteConfirm.hidden = false;
+  };
+  deleteCancel.onclick = () => { deleteConfirm.hidden = true; };
+  deleteSubmit.onclick = async () => {
+    if (deleteSubmit.disabled || !active) return;
+    const id = active;
+    deleting = true;
+    generation++;
+    loading = false;
+    updateInput();
+    try {
+      await request("/" + id + "/delete", {});
+      active = undefined;
+      running = false;
+      rendering = "";
+      messages.replaceChildren();
+      title.textContent = "服务器功能维护";
+      input.value = "";
+      deleteConfirm.hidden = true;
+      deleting = false;
+      await loadList();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      deleting = false;
+      updateInput();
+    }
+  };
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const message = input.value.trim();
+    if (!message || send.disabled) return;
+    sending = true;
+    create.disabled = true;
+    updateInput();
+    try {
+      await request("/" + active, {message});
+      input.value = "";
+      running = true;
+      await readSession();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      sending = false;
+      create.disabled = false;
+      updateInput();
+    }
+  };
+
+  page.setInterval(() => {
+    if (running && !loading && !sending && !renaming && !deleting && !creating) void readSession();
+  }, 2000);
+  try {
+    await loadList();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    create.disabled = false;
+  }
+}
+
+export function unmount() {
+  scope?.dispose();
+}

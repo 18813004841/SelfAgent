@@ -194,6 +194,9 @@ class Handler(BaseHTTPRequestHandler):
             module = "manage"
         if module and module not in user["modules"]: self.send_json(403, {"ok": False, "code": "forbidden", "error": "没有该功能权限"}); return False
         if path.startswith("/api/users") and not user["is_admin"]: self.send_json(403, {"ok": False, "code": "forbidden", "error": "仅管理员可管理用户"}); return False
+        if (path == "/pages/server-codex.html" or path.startswith("/api/server-maintenance/codex/")) and not user["is_admin"]:
+            self.send_json(403, {"ok": False, "code": "forbidden", "error": "仅管理员可维护服务器功能"})
+            return False
         self.current_user = user
         return user
 
