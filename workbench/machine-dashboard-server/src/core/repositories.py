@@ -84,6 +84,10 @@ class LocalCodexTaskRepository:
             db.commit()
 
 
+class SchedulerRegistrationError(RuntimeError):
+    """A known built-in scheduler conflicts with its persisted tool registration."""
+
+
 class ScheduleRepository:
     """调度主循环使用的任务读取和状态更新。"""
 
@@ -112,10 +116,17 @@ class ScheduleRepository:
         with closing(connect()) as db:
             return db.execute("SELECT * FROM schedules ORDER BY name").fetchall()
 
-    def create(self, values):
+    def create(self, values, *, scheduler_tool=None):
         columns = ("id", "name", "tool_id", "schedule_type", "schedule_expr", "args_json", "timeout", "retry", "enabled", "next_run", "task_type", "dispatcher", "progress_total", "scheduler_type", "run_type", "run_time", "param_json")
         with closing(connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if scheduler_tool is not None:
+                if scheduler_tool[0] != values['tool_id'] or scheduler_tool[2] != 'scheduler':
+                    raise SchedulerRegistrationError('内置调度器工具登记不一致')
+                db.execute('INSERT OR IGNORE INTO tools(tool_id,name,type,entry,workdir,enabled) VALUES(?,?,?,?,?,1)', scheduler_tool)
+                registered = db.execute('SELECT type FROM tools WHERE tool_id=?', (values['tool_id'],)).fetchone()
+                if registered is None or registered['type'] != 'scheduler':
+                    raise SchedulerRegistrationError('内置调度器工具登记冲突')
             if db.execute("SELECT 1 FROM tools WHERE tool_id=?", (values["tool_id"],)).fetchone() is None:
                 raise ValueError("tool not found")
             db.execute(f"INSERT INTO schedules({','.join(columns)}) VALUES({','.join('?' for _ in columns)})", tuple(values[column] for column in columns))

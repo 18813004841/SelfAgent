@@ -386,6 +386,8 @@ def _run(analysis_id: str, text: str) -> None:
         _build_graph().invoke({"task": task, "text": text})
     except Exception as exc:
         logger.error("package_analysis.run.failed task_id=%s error=%s", analysis_id, exc)
+        from intelligent_maintenance.incidents import report_exception
+        report_exception('package_error_analysis', exc)
         task["error"] = str(exc)
         task["status"] = "failed"
         _event(task, str(exc), "failed")

@@ -161,10 +161,24 @@ def connect():
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS server_codex_sessions_user ON server_codex_sessions(user_id, updated_at);
+    CREATE TABLE IF NOT EXISTS intelligent_maintenance (
+      id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, feature TEXT NOT NULL,
+      incident TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', owner_pid INTEGER NOT NULL DEFAULT 0,
+      session_id TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '',
+      changes_json TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL, updated_at REAL NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS intelligent_maintenance_active ON intelligent_maintenance((1))
+      WHERE status IN ('running','applying','rolling_back','recovery_required');
+    CREATE INDEX IF NOT EXISTS intelligent_maintenance_fingerprint ON intelligent_maintenance(fingerprint, created_at);
+    CREATE TABLE IF NOT EXISTS intelligent_maintenance_settings (
+      id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 1
+    );
+    INSERT OR IGNORE INTO intelligent_maintenance_settings(id,enabled) VALUES(1,1);
     """)
     # 为任务进度和取消操作增加字段；已有安装启动时自动获得新字段。
     migrate_roles = "role" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}
     for statement in (
+        "ALTER TABLE intelligent_maintenance ADD COLUMN files_json TEXT NOT NULL DEFAULT '[]'",
         "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'",
         "ALTER TABLE schedules ADD COLUMN task_type TEXT NOT NULL DEFAULT 'scheduled'",
         "ALTER TABLE schedules ADD COLUMN progress_current INTEGER NOT NULL DEFAULT 0",

@@ -20,6 +20,8 @@
 
 ## 前后端规则
 
+- 智能维护属于服务端独立业务模块：异常分类、队列、隔离修复、历史与回退的契约见 [智能维护架构](docs/intelligent-maintenance.md)。新增异常接入调用 `intelligent_maintenance.incidents.report_exception`，不得把外部任务失败直接解释为工作台代码故障；不得绕过快照与冲突校验直接应用自动修复。
+
 - 路由、请求参数、返回结构和刷新时机必须与现有 View/Router 实现一致；修改接口时同步检查页面 JavaScript、错误展示和轮询逻辑。
 - 中央客户端、本地 Codex 和客户机路径必须调用 `workbench/machine-dashboard-client` 的 Local Agent；服务端不得把自身文件系统路径作为“本地”路径返回给远程浏览器。
 - HTML 负责结构，页面脚本放在 `web/assets/js` 对应功能目录；公共行为放在 `shared`，不要复制粘贴。

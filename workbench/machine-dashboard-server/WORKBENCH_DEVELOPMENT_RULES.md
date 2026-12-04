@@ -117,6 +117,8 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-04 | 页面创建内置调度任务时，在同一事务补齐工具登记并创建任务；明确的内置工具登记冲突使用 SchedulerRegistrationError 上报智能维护，外部工具不存在及参数错误仍按 ValueError 处理 | `src/schedulers/scheduler_controller.py`、`src/core/repositories.py`、`src/intelligent_maintenance/incidents.py` |
+| 2026-12-04 | 智能维护接收服务端代码异常，默认自动排队、同类异常 24 小时去重；通过现有 Codex CLI 在用户数据目录的隔离副本新建一次性会话。修改先保存前后快照，再校验并应用；回退拒绝覆盖后续修改。历史、开关、队列沿用 SQLite，仅管理员可访问 | `src/intelligent_maintenance/`、`docs/intelligent-maintenance.md` |
 | 2026-12-04 | macOS 重启按目标端口查询 TCP 监听进程，保留对其他进程占用端口的检查 | `src/restart_workbench.py` |
 | 2026-12-04 | 打包分析失败输出实际归档候选路径及不可用原因、参数默认值和缺失项；Worker 保留受控失败原因及网络状态，不回显原始凭据或完整外部响应 | `src/package_error_analysis/pipeline.py` |
 | 2026-12-04 | 打包分析在 Windows 上的默认归档根目录为 `Z:\KoA`；其他系统保留 `/z/KoA`，仍可通过 `BUILD_PACKAGE_WINDOWS_ROOT` 覆盖；Mac 归档根目录约定不变 | `src/package_error_analysis/pipeline.py` |

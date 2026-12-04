@@ -46,7 +46,9 @@ class ViewRouter:
                         else:
                             logger.log("DEBUG", "request completed method=%s path=%s", ctx.method, ctx.path)
                     return True if result is None else result
-                except Exception:
+                except Exception as exc:
+                    from intelligent_maintenance.incidents import report_exception
+                    report_exception(fn.__module__, exc)
                     import traceback
                     for logger in loggers:
                         if hasattr(logger, "request"):

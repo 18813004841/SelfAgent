@@ -149,6 +149,8 @@ class CodeReviewScheduler(SchedulerBase):
                 if not finished:
                     finish("cancelled", {"error": "用户终止"})
                 return {"status": "cancelled"}
+            from intelligent_maintenance.incidents import report_exception
+            report_exception('code_review', exc)
             error_data = {"type": type(exc).__name__, "message": str(exc)}
             append("result", "执行失败", status="failed", error=error_data)
             logger.exception("代码检查执行失败 schedule_id=%s", schedule_id)

@@ -194,7 +194,7 @@ class Handler(BaseHTTPRequestHandler):
             module = "manage"
         if module and module not in user["modules"]: self.send_json(403, {"ok": False, "code": "forbidden", "error": "没有该功能权限"}); return False
         if path.startswith("/api/users") and not user["is_admin"]: self.send_json(403, {"ok": False, "code": "forbidden", "error": "仅管理员可管理用户"}); return False
-        if (path == "/pages/server-codex.html" or path.startswith("/api/server-maintenance/codex/")) and not user["is_admin"]:
+        if (path in {"/pages/server-codex.html", "/pages/intelligent-maintenance.html"} or path.startswith("/api/server-maintenance/codex/") or path.startswith("/api/server-maintenance/intelligent")) and not user["is_admin"]:
             self.send_json(403, {"ok": False, "code": "forbidden", "error": "仅管理员可维护服务器功能"})
             return False
         self.current_user = user
@@ -396,6 +396,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ok": True, "task": task_payload(sid)}); return
             self.send_json(404, {"ok": False, "error": "not found"})
         except Exception as exc:
+            from intelligent_maintenance.incidents import report_exception
+            report_exception('server.legacy_post', exc)
             self.send_json(400, {"ok": False, "error": repr(exc)})
 
     def do_GET(self):
@@ -460,6 +462,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(409, {"ok": False, "code": "client_local_only", "error": "Client storage requires the local agent"}); return
             self.send_json(404, {"ok": False, "error": "not found"})
         except Exception as exc:
+            from intelligent_maintenance.incidents import report_exception
+            report_exception('server.legacy_get', exc)
             self.send_json(500, {"ok": False, "error": repr(exc), "trace": traceback.format_exc()[-2000:]})
 
 
@@ -470,6 +474,8 @@ def main():
     logger = AppLogger("machine-dashboard")
     logger.info("服务启动 host=%s port=%s log_level=%s debug_log=%s output_dir=%s", HOST, PORT, settings["log_level"], settings["debug_log"], settings["output_dir"])
     logger.debug("调试日志已开启")
+    from intelligent_maintenance.service import start_worker
+    start_worker()
     OPERATION_LOG.info("[feature=machine-dashboard] server.started url=http://%s:%s host_scope=%s", HOST, PORT, "lan" if HOST in {"0.0.0.0", "::"} else "local")
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
 

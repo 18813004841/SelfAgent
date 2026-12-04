@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import inspect
+from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -39,6 +41,8 @@ class SchedulerController:
         return next((x for x in self.refresh() if x["id"] == task_id), None)
 
     def create(self, scheduler_type: str, name: str, param: dict[str, Any], run_type: int = 1, run_time: str = "04:00", task_id: str | None = None) -> str:
+        if scheduler_type not in self.schedulers:
+            raise ValueError('未知的任务类型')
         scheduler = self.schedulers[scheduler_type]
         task_id = task_id or scheduler.new_tool_id()
         scheduler._validate_run_at(run_time)
@@ -47,7 +51,10 @@ class SchedulerController:
         now = datetime.now()
         initial = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if initial <= now: initial += timedelta(days=1)
-        return self.repository.create({"id": task_id, "name": name, "tool_id": scheduler.tool_id, "schedule_type": "daily" if run_type == 1 else "once", "schedule_expr": run_time, "args_json": "{}", "timeout": 300, "retry": 0, "enabled": 1, "next_run": initial.timestamp(), "task_type": "scheduled", "dispatcher": "scheduler", "progress_total": 1, "scheduler_type": scheduler_type, "run_type": run_type, "run_time": run_time, "param_json": json.dumps(param, ensure_ascii=False)})
+        entry = Path(inspect.getfile(type(scheduler))).resolve()
+        tool_name = next(item['name'] for item in self.types() if item['scheduler_type'] == scheduler_type)
+        return self.repository.create({"id": task_id, "name": name, "tool_id": scheduler.tool_id, "schedule_type": "daily" if run_type == 1 else "once", "schedule_expr": run_time, "args_json": "{}", "timeout": 300, "retry": 0, "enabled": 1, "next_run": initial.timestamp(), "task_type": "scheduled", "dispatcher": "scheduler", "progress_total": 1, "scheduler_type": scheduler_type, "run_type": run_type, "run_time": run_time, "param_json": json.dumps(param, ensure_ascii=False)},
+            scheduler_tool=(scheduler.tool_id, tool_name, 'scheduler', str(entry), str(entry.parent)))
 
     def update(self, task_id: str, **fields: Any) -> bool:
         allowed = {k: fields[k] for k in ("name", "enabled", "run_type", "run_time", "param") if k in fields}

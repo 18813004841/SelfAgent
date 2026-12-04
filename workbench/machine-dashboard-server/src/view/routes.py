@@ -10,3 +10,4 @@ from . import jenkins_view
 from . import project37_view
 from . import restart_view
 from . import server_codex_view
+from . import intelligent_maintenance_view

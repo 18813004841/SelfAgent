@@ -70,7 +70,9 @@ def due_loop(interval=5):
                 else:
                     SCHEDULES.set_next_run(schedule_id, nxt)
                     logger.info("任务下次执行时间已更新 schedule_id=%s next_run=%s", schedule_id, datetime.fromtimestamp(nxt).isoformat(timespec="seconds"))
-            except Exception:
+            except Exception as exc:
+                from intelligent_maintenance.incidents import report_exception
+                report_exception('scheduler', exc)
                 retry_at = now + 60
                 SCHEDULES.set_next_run(schedule_id, retry_at)
                 logger.exception("任务执行异常，已安排重试 schedule_id=%s retry_at=%s", schedule_id, datetime.fromtimestamp(retry_at).isoformat(timespec="seconds"))

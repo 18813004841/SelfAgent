@@ -1,0 +1,14 @@
+<section aria-label="智能维护历史">
+  <div class="card">
+    <h1>智能维护</h1>
+    <p>工作台代码异常自动进入维护队列。修复使用独立会话，完成后保留处理内容与文件记录。</p>
+    <p>回退仅恢复本次源码修改；有后续修改时会拒绝覆盖。修改或回退后，Python 服务通常需要从顶栏重启才会生效。</p>
+    <button id="maintenance-toggle" type="button" disabled>读取自动维护设置…</button>
+    <button id="maintenance-refresh" type="button">刷新历史</button>
+    <p id="maintenance-status" role="status" aria-live="polite">正在加载…</p>
+    <p>暂停会停止接收新异常和启动排队任务，已开始的维护会继续完成。每页显示 100 条记录。</p>
+    <button id="maintenance-previous" type="button" disabled>较新的记录</button>
+    <button id="maintenance-next" type="button" disabled>更早的记录</button>
+  </div>
+  <div id="maintenance-history"></div>
+</section>

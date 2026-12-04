@@ -287,6 +287,8 @@ def run_task(task_id,params,resume=False):
         events.append({'time':time.strftime('%H:%M:%S'),'message':'编译通过，Unity 已退出；任务完成（未推送）'}); update(task_id,'completed',events)
     except Exception as exc:
         error=str(exc); events.append({'time':time.strftime('%H:%M:%S'),'message':'执行失败：'+error}); update(task_id,'failed',events,error)
+        from intelligent_maintenance.incidents import report_exception
+        report_exception('project37', exc)
         logger.error('project37.task.failed task_id=%s error_type=%s',task_id,type(exc).__name__)
     finally:
         if not keep_session:
