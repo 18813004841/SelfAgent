@@ -118,7 +118,7 @@ except Exception:
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
 | 2026-12-03 | 服务器功能维护的新建及恢复回合均显式使用工作台工程目录和 Codex 内置工作区权限配置；Windows 后台回合启用原生非提权沙箱 | `src/core/server_codex.py`、`src/integrations/codex_cli/client.py` |
-| 2026-12-03 | 服务器功能维护仅管理员可用；每个账号的会话独立保存，同一服务端工程串行执行 Codex CLI 修改任务 | `src/view/server_codex_view.py`、`src/core/server_codex.py` |
+| 2026-12-03 | 服务器功能维护仅管理员可用；每个账号的会话独立保存，不同会话可并行执行 Codex CLI 修改任务，同一会话只允许一个执行回合；运行状态和删除保护按会话判断 | `src/view/server_codex_view.py`、`src/core/server_codex.py` |
 | 2026-12-03 | Windows 重启时同步关闭已确认由工作台或 Local Agent 批处理入口开启的专用控制台，保留交互式终端 | `src/restart_workbench.py` |
 | 2026-12-03 | 顶栏服务器重启仅允许管理员触发；服务器重启工具等待工作台和服务器侧 Local Agent 退出后重新启动，并记录两者的启动结果 | `src/view/restart_view.py`、`src/restart_workbench.py` |
 | 2026-11-25 | 打包报错分析使用 LangGraph 编排归档优先及 Worker 回退，任务状态仍保存在工作台 SQLite | `src/package_error_analysis/pipeline.py` |

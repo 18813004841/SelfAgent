@@ -11,7 +11,7 @@ from integrations.codex_cli import CodexCliClient, CodexCliError
 ROOT = Path(__file__).resolve().parents[2]
 repo = ServerCodexSessionRepository()
 _guard = threading.Lock()
-_active_session = None
+_active_sessions = set()
 
 
 def session_status(user_id, session_id):
@@ -20,7 +20,7 @@ def session_status(user_id, session_id):
         if session is None:
             return None
         messages = session["messages"]
-        running = _active_session == session_id
+        running = session_id in _active_sessions
         interrupted = bool(messages and messages[-1]["role"] == "user" and not running)
         return {
             "id": session_id,
@@ -35,38 +35,36 @@ def delete_session(user_id, session_id):
     with _guard:
         if repo.get(user_id, session_id) is None:
             return False
-        if _active_session == session_id:
+        if session_id in _active_sessions:
             raise RuntimeError("会话正在执行维护，请等待完成后再删除")
         return repo.delete(user_id, session_id)
 
 
 def submit(user_id, session_id, message):
-    global _active_session
     with _guard:
         session = repo.get(user_id, session_id)
         if session is None:
             return False
-        if _active_session:
-            raise RuntimeError("服务器工程正在处理另一轮维护，请稍后再试")
+        if session_id in _active_sessions:
+            raise RuntimeError("当前会话正在处理消息，请等待完成后再发送")
         messages = session["messages"]
         if messages and messages[-1]["role"] == "user":
             messages.append({"role": "error", "text": "上一轮维护已中断"})
         messages.append({"role": "user", "text": message})
         repo.save_messages(user_id, session_id, messages)
-        _active_session = session_id
+        _active_sessions.add(session_id)
         try:
             threading.Thread(
                 target=_run_turn, args=(user_id, session_id, session["codex_session_id"], messages),
                 name="server-codex", daemon=True,
             ).start()
         except RuntimeError:
-            _active_session = None
+            _active_sessions.discard(session_id)
             raise
         return True
 
 
 def _run_turn(user_id, session_id, codex_id, messages):
-    global _active_session
     logger = get_default_logger("server_codex")
     reply = {"role": "error", "text": "Codex CLI 执行失败，请检查服务器的登录与运行配置"}
     observed_id = None
@@ -152,4 +150,4 @@ def _run_turn(user_id, session_id, codex_id, messages):
                 messages.append(reply)
                 repo.save_messages(user_id, session_id, messages)
             finally:
-                _active_session = None
+                _active_sessions.discard(session_id)

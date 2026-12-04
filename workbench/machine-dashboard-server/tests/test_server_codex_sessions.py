@@ -61,7 +61,7 @@ class SessionRoutesTest(unittest.TestCase):
         self.assertEqual(server_codex.repo.get(1, self.session)['title'], 'original')
 
     def test_running_session_delete_is_rejected(self):
-        with patch.object(server_codex, '_active_session', self.session):
+        with patch.object(server_codex, '_active_sessions', {self.session}):
             with self.assertRaisesRegex(RuntimeError, '正在执行'):
                 self.call('POST', '/' + self.session + '/delete', {})
             self.assertEqual(self.call('POST', '/' + self.session + '/rename', {'title': 'running'})[0], 200)
@@ -88,7 +88,7 @@ class SessionRoutesTest(unittest.TestCase):
                 'type': 'command_execution', 'command': 'check', 'status': 'completed',
                 'aggregated_output': 'passed'}})
             raise server_codex.CodexCliError('failed')
-        with patch.object(server_codex, '_active_session', self.session), \
+        with patch.object(server_codex, '_active_sessions', {self.session}), \
              patch.object(server_codex, 'get_default_logger', return_value=Mock()), \
              patch.object(server_codex.CodexCliClient, 'execute', side_effect=execute):
             server_codex._run_turn(1, self.session, None, messages)
@@ -114,6 +114,69 @@ class SessionRoutesTest(unittest.TestCase):
         self.assertEqual(len(saved[1]['progress']), 200)
         self.assertEqual(len(saved[1]['progress'][0]['text']), 1200)
         self.assertEqual(saved[-1], {'role': 'assistant', 'text': 'done'})
+
+    def test_distinct_sessions_execute_concurrently(self):
+        import threading
+        from uuid import uuid4
+        second = self.call('POST', '', {'title': 'second'})[1]['id']
+        started = {name: threading.Event() for name in ('first', 'second')}
+        release = {name: threading.Event() for name in started}
+        threads = []
+        real_thread = threading.Thread
+        def make_thread(**kwargs):
+            thread = real_thread(**kwargs)
+            threads.append(thread)
+            return thread
+        def execute(prompt, **kwargs):
+            name = prompt.split('\n\n')[-1]
+            kwargs['on_event']({'type': 'thread.started', 'thread_id': str(uuid4())})
+            started[name].set()
+            if not release[name].wait(5):
+                raise RuntimeError('test execution timed out')
+            if name == 'first':
+                raise server_codex.CodexCliError('first failed')
+            return SimpleNamespace(text=name + ' done')
+        with patch.object(server_codex, '_active_sessions', set()), \
+             patch.object(server_codex, 'get_default_logger', return_value=Mock()), \
+             patch.object(server_codex.threading, 'Thread', side_effect=make_thread), \
+             patch.object(server_codex.CodexCliClient, 'execute', side_effect=execute):
+            try:
+                self.assertEqual(self.call('POST', '/' + self.session, {'message': 'first'})[0], 202)
+                self.assertTrue(started['first'].wait(3))
+                self.assertEqual(self.call('POST', '/' + second, {'message': 'second'})[0], 202)
+                self.assertTrue(started['second'].wait(3))
+                for session_id in (self.session, second):
+                    self.assertTrue(self.call('GET', '/' + session_id)[1]['session']['running'])
+                    with self.assertRaisesRegex(RuntimeError, '当前会话'):
+                        self.call('POST', '/' + session_id, {'message': 'duplicate'})
+                    with self.assertRaisesRegex(RuntimeError, '正在执行'):
+                        self.call('POST', '/' + session_id + '/delete', {})
+                release['first'].set()
+                threads[0].join(3)
+                self.assertFalse(threads[0].is_alive())
+                self.assertFalse(self.call('GET', '/' + self.session)[1]['session']['running'])
+                self.assertTrue(self.call('GET', '/' + second)[1]['session']['running'])
+                release['second'].set()
+                threads[1].join(3)
+                self.assertFalse(threads[1].is_alive())
+                self.assertEqual(self.call('GET', '/' + self.session)[1]['session']['messages'][-1]['role'], 'error')
+                final = self.call('GET', '/' + second)[1]['session']
+                self.assertFalse(final['running'])
+                self.assertEqual(final['messages'][-1]['text'], 'second done')
+            finally:
+                for event in release.values():
+                    event.set()
+                for thread in threads:
+                    thread.join(5)
+
+    def test_thread_start_failure_preserves_other_running_sessions(self):
+        with patch.object(server_codex, '_active_sessions', {'other'}), \
+             patch.object(server_codex.threading, 'Thread') as thread:
+            thread.return_value.start.side_effect = RuntimeError('cannot start')
+            with self.assertRaisesRegex(RuntimeError, 'cannot start'):
+                self.call('POST', '/' + self.session, {'message': 'start'})
+            self.assertEqual(server_codex._active_sessions, {'other'})
+            self.assertTrue(self.call('GET', '/' + self.session)[1]['session']['interrupted'])
 
     def test_invalid_requests_do_not_change_session(self):
         path = '/' + self.session
