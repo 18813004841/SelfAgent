@@ -457,7 +457,8 @@ def serve(paths: ClientPaths, host: str, port: int, dashboard_url: str) -> None:
     class ExclusiveLocalServer(ThreadingHTTPServer):
         # HTTPServer enables SO_REUSEADDR, which permits competing listeners
         # on Windows. A second Agent must fail instead of serving unpredictably.
-        allow_reuse_address = False
+        allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+        allow_reuse_port = False
 
         def server_bind(self):
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):

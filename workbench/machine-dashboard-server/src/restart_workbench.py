@@ -152,12 +152,37 @@ def find_window_launchers(processes):
     return list(launchers)
 
 
+def listener_pids(ports):
+    if sys.platform == "darwin":
+        listeners = {}
+        for port in ports:
+            result = subprocess.run(
+                ["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fp"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if result.returncode == 1 and not result.stdout and not result.stderr:
+                listeners[port] = set()
+            elif result.returncode == 0:
+                listeners[port] = {
+                    int(line[1:]) for line in result.stdout.splitlines() if line.startswith("p")
+                }
+            else:
+                raise RuntimeError(f"无法检查端口 {port} 的监听进程")
+        return listeners
+
+    connections = psutil.net_connections(kind="tcp")
+    return {
+        port: {item.pid for item in connections
+               if item.status == psutil.CONN_LISTEN and item.laddr.port == port}
+        for port in ports
+    }
+
+
 def stop_processes(targets):
-    listeners = psutil.net_connections(kind="tcp")
+    listeners = listener_pids(targets)
     for port, processes in targets.items():
         owners = {process.pid for process in processes}
-        if any(item.pid not in owners for item in listeners
-               if item.status == psutil.CONN_LISTEN and item.laddr.port == port):
+        if listeners[port] - owners:
             raise RuntimeError(f"端口 {port} 被其他进程占用")
     processes = [process for group in targets.values() for process in group]
     # Stop the dedicated launcher first so it cannot pause after Python exits.
