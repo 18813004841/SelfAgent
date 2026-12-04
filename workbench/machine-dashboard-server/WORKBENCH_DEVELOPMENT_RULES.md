@@ -116,6 +116,7 @@ except Exception:
 ## 变更记录
 
 | 日期 | 变更 | 依据 |
+| 2026-12-04 | 服务器会话重命名在当前条目内编辑，删除确认浮层锚定删除按钮；切换会话取消未提交编辑，复用原 rename/delete 接口 | `web/assets/js/pages/server-codex.js` |
 | --- | --- | --- |
 | 2026-12-04 | 页面创建内置调度任务时，在同一事务补齐工具登记并创建任务；明确的内置工具登记冲突使用 SchedulerRegistrationError 上报智能维护，外部工具不存在及参数错误仍按 ValueError 处理 | `src/schedulers/scheduler_controller.py`、`src/core/repositories.py`、`src/intelligent_maintenance/incidents.py` |
 | 2026-12-04 | 智能维护接收服务端代码异常，默认自动排队、同类异常 24 小时去重；通过现有 Codex CLI 在用户数据目录的隔离副本新建一次性会话。修改先保存前后快照，再校验并应用；回退拒绝覆盖后续修改。历史、开关、队列沿用 SQLite，仅管理员可访问 | `src/intelligent_maintenance/`、`docs/intelligent-maintenance.md` |

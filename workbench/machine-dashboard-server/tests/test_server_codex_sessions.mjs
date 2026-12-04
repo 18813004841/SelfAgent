@@ -3,6 +3,9 @@ import { mount, unmount } from '../web/assets/js/pages/server-codex.js';
 
 function element() {
   return {
+    style: {}, getBoundingClientRect() { return {left: 180, right: 220, top: 100, bottom: 128, width: 260, height: 110}; },
+    contains(target) { return target === this; },
+    showPopover() { this.popoverOpen = true; }, hidePopover() { this.popoverOpen = false; },
     textContent: '', value: '', hidden: true, disabled: false, children: [], dataset: {},
     classList: { toggle() {} }, setAttribute() {}, focus() {}, select() {},
     replaceChildren(...children) { this.children = children; },
@@ -29,8 +32,14 @@ let tick, cleared = false, failRename = false, failDelete = false, pendingRead;
 let deferRead = false;
 let sessions = [{id: 'one', title: 'Original', messages: [{role: 'user', text: 'Request', progress: [{type: 'item.started', text: '命令：check', status: 'in_progress'}]}], running: true}];
 const requests = [];
-globalThis.document = { createElement: element };
+const listeners = {};
+const listen = (name, callback, options) => {
+  listeners[name] = callback;
+  options?.signal?.addEventListener('abort', () => { delete listeners[name]; });
+};
+globalThis.document = { createElement: element, addEventListener: listen };
 globalThis.window = {
+  innerWidth: 800, innerHeight: 600, addEventListener: listen,
   setInterval: callback => (tick = callback, 1),
   clearInterval: () => { cleared = true; },
   fetch: async (url, options) => {
@@ -65,6 +74,8 @@ await flush();
 assert.equal(get('rename').disabled, false);
 get('rename').onclick();
 assert.equal(get('name-form').hidden, false);
+assert.equal(get('name-form').parentElement, get('list').children[0]);
+assert.equal(get('actions').hidden, true);
 get('name').value = 'Renamed';
 await submit();
 assert.equal(get('title').textContent, 'Renamed');
@@ -72,6 +83,16 @@ assert.equal(get('list').children[0].children[0].textContent, 'Renamed');
 pendingRead();
 await flush();
 deferRead = false;
+
+get('rename').onclick();
+get('name').value = 'Discarded';
+listeners.keydown({key: 'Escape', preventDefault() {}});
+assert.equal(get('name-form').hidden, true);
+assert.equal(get('actions').hidden, false);
+assert.equal(get('title').textContent, 'Renamed');
+get('rename').onclick();
+await get('list').children[0].children[0].onclick();
+assert.equal(get('name-form').hidden, true);
 
 failRename = true;
 get('rename').onclick();
@@ -89,6 +110,24 @@ await flush();
 assert.equal(get('delete').disabled, false);
 get('delete').onclick();
 assert.equal(get('delete-confirm').hidden, false);
+assert.equal(get('delete-confirm').popoverOpen, true);
+assert.equal(get('delete-confirm').style.left, '228px');
+assert.equal(get('delete-confirm').style.top, '100px');
+window.innerWidth = 360;
+window.innerHeight = 180;
+listeners.resize();
+assert.equal(get('delete-confirm').style.left, '8px');
+assert.equal(get('delete-confirm').style.top, '62px');
+window.innerWidth = 800;
+window.innerHeight = 600;
+listeners.resize();
+assert.equal(get('delete-confirm').style.left, '228px');
+listeners.keydown({key: 'Escape', preventDefault() {}});
+assert.equal(get('delete-confirm').hidden, true);
+get('delete').onclick();
+listeners.pointerdown({target: element()});
+assert.equal(get('delete-confirm').hidden, true);
+get('delete').onclick();
 assert.equal(requests.some(([url]) => url.endsWith('/delete')), false);
 get('delete-cancel').onclick();
 assert.equal(get('delete-confirm').hidden, true);
@@ -109,4 +148,5 @@ assert.equal(get('new').disabled, false);
 assert.match(get('status').textContent, /新建会话/);
 unmount();
 assert.equal(cleared, true);
+assert.deepEqual(Object.keys(listeners), []);
 console.log('Session controls, slow polling, failure recovery, delete confirmation and empty state: passed');

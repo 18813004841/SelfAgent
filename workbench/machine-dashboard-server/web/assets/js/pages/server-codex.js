@@ -48,7 +48,7 @@ export async function mount(root) {
   function updateInput() {
     const busy = sending || renaming || deleting || creating;
     input.disabled = send.disabled = !active || loading || busy || running;
-    actions.hidden = !active;
+    actions.hidden = !active || !nameForm.hidden;
     rename.disabled = !active || busy;
     remove.disabled = !active || loading || busy || running;
     create.disabled = busy;
@@ -56,6 +56,51 @@ export async function mount(root) {
     deleteSubmit.disabled = !active || busy || running;
     deleteCancel.disabled = deleting;
   }
+
+  function closeNameEditor(restoreFocus = false) {
+    nameForm.hidden = true;
+    nameForm.parentElement?.classList.toggle("editing", false);
+    updateInput();
+    if (restoreFocus) rename.focus();
+  }
+
+  function closeDeleteConfirm(restoreFocus = false) {
+    deleteConfirm.hidePopover?.();
+    deleteConfirm.hidden = true;
+    remove.setAttribute("aria-expanded", "false");
+    if (restoreFocus) remove.focus();
+  }
+
+  function positionDeleteConfirm() {
+    if (deleteConfirm.hidden) return;
+    const anchor = remove.getBoundingClientRect();
+    const popup = deleteConfirm.getBoundingClientRect();
+    const right = anchor.right + 8;
+    const preferredLeft = right + popup.width <= window.innerWidth - 8
+      ? right : anchor.left - popup.width - 8;
+    const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - popup.width - 8));
+    const top = Math.max(8, Math.min(anchor.top, window.innerHeight - popup.height - 8));
+    deleteConfirm.style.left = left + "px";
+    deleteConfirm.style.top = top + "px";
+  }
+
+  document.addEventListener("pointerdown", event => {
+    if (!deleting && !deleteConfirm.hidden && !deleteConfirm.contains(event.target) && !remove.contains(event.target)) {
+      closeDeleteConfirm();
+    }
+  }, {signal: page.signal});
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    if (!deleteConfirm.hidden && !deleting) {
+      event.preventDefault();
+      closeDeleteConfirm(true);
+    } else if (!nameForm.hidden && !renaming) {
+      event.preventDefault();
+      closeNameEditor(true);
+    }
+  }, {signal: page.signal});
+  window.addEventListener("resize", positionDeleteConfirm, {signal: page.signal});
+  document.addEventListener("scroll", positionDeleteConfirm, {capture: true, signal: page.signal});
 
   function render(session) {
     title.textContent = session.title;
@@ -108,7 +153,8 @@ export async function mount(root) {
 
   async function select(id) {
     if (sending || renaming || deleting || creating) return;
-    nameForm.hidden = deleteConfirm.hidden = true;
+    closeNameEditor();
+    closeDeleteConfirm();
     if (id !== active) input.value = "";
     active = id;
     generation++;
@@ -128,7 +174,9 @@ export async function mount(root) {
 
   async function loadList(preferred) {
     const {sessions} = await request();
-    list.before(actions);
+    closeNameEditor();
+    closeDeleteConfirm();
+    list.before(actions, nameForm);
     list.replaceChildren(...sessions.map(session => {
       const row = document.createElement("div");
       row.className = "server-codex-session";
@@ -174,13 +222,16 @@ export async function mount(root) {
 
   rename.onclick = () => {
     if (rename.disabled) return;
-    deleteConfirm.hidden = true;
+    closeDeleteConfirm();
+    actions.parentElement.append(nameForm);
+    nameForm.parentElement.classList.toggle("editing", true);
     nameForm.hidden = false;
+    updateInput();
     nameInput.value = title.textContent;
     nameInput.focus();
     nameInput.select();
   };
-  nameCancel.onclick = () => { nameForm.hidden = true; };
+  nameCancel.onclick = () => { if (!renaming) closeNameEditor(true); };
   nameForm.onsubmit = async event => {
     event.preventDefault();
     if (nameSave.disabled || !active) return;
@@ -201,21 +252,26 @@ export async function mount(root) {
       }
       const item = [...list.querySelectorAll(".session-item")].find(button => button.dataset.id === id);
       if (item) item.textContent = result.title;
-      nameForm.hidden = true;
+      closeNameEditor(true);
     } catch (error) {
       if (active === id) status.textContent = error.message;
     } finally {
       renaming = false;
       updateInput();
+      if (nameForm.hidden && active === id) rename.focus();
     }
   };
 
   remove.onclick = () => {
     if (remove.disabled) return;
-    nameForm.hidden = true;
+    closeNameEditor();
     deleteConfirm.hidden = false;
+    deleteConfirm.showPopover?.();
+    remove.setAttribute("aria-expanded", "true");
+    positionDeleteConfirm();
+    deleteCancel.focus();
   };
-  deleteCancel.onclick = () => { deleteConfirm.hidden = true; };
+  deleteCancel.onclick = () => { if (!deleting) closeDeleteConfirm(true); };
   deleteSubmit.onclick = async () => {
     if (deleteSubmit.disabled || !active) return;
     const id = active;
@@ -231,7 +287,7 @@ export async function mount(root) {
       messages.replaceChildren();
       title.textContent = "服务器功能维护";
       input.value = "";
-      deleteConfirm.hidden = true;
+      closeDeleteConfirm();
       deleting = false;
       await loadList();
     } catch (error) {
