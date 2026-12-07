@@ -108,7 +108,6 @@ export async function mount() {
       displayedTaskId = task?.id;
       displayedTerminal = terminal;
     }
-    log.classList.toggle("compact", Boolean(task?.result?.failed_step));
     if (!task) { title.textContent="新建报错分析任务"; status.textContent="待提交"; state.textContent="等待输入"; log.textContent="提交后将显示日志定位、失败阶段和分析结果。"; return; }
     title.textContent=`报错分析任务 ${task.id}`; status.textContent=task.status; status.classList.toggle("done", task.status === "completed");
     input.value=task.input_text || input.value || "";

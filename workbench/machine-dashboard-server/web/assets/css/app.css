@@ -1339,6 +1339,10 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .analysis-detail .analysis-output-divider { margin: 18px 0 14px; }
 .analysis-detail .analysis-log,
 .analysis-evidence-card pre {
+  box-sizing: border-box;
+  height: min(40vh, 22rem);
+  min-height: 0;
+  max-height: none;
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--color-border);
@@ -1350,7 +1354,6 @@ body:has(.workbench-home) #titlebar #title { display:none; }
   overflow: auto;
   overflow-wrap: anywhere;
 }
-.analysis-detail .analysis-log.compact { min-height: 0; max-height: 5.2rem; }
 .analysis-result { margin-top: 16px; }
 .analysis-result-facts { display: grid; gap: 12px; margin: 0; }
 .analysis-result-facts > div {
@@ -1387,7 +1390,7 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .analysis-evidence-card summary .evidence-collapse,
 .analysis-evidence-card details[open] .evidence-expand { display: none; }
 .analysis-evidence-card details[open] .evidence-collapse { display: inline; }
-.analysis-evidence-card pre { max-height: min(40vh, 22rem); margin: 8px; }
+.analysis-evidence-card pre { margin: 8px; }
 .analysis-progress .flow-node.skipped { opacity: .85; }
 .analysis-log-disclosure > summary {
   padding: 8px 12px;
