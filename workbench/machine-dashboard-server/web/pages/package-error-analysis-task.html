@@ -3,11 +3,27 @@
   <div class="analysis-workspace">
     <section class="analysis-left card">
       <div class="section-kicker">ANALYSIS INPUT</div><h2>错误信息</h2><p class="muted">粘贴打包日志或描述问题，提交后查看实时分析过程。</p>
-      <textarea id="analysis-input" rows="8" placeholder="例如：Gradle assembleRelease 失败，Execution failed for task ':app:mergeReleaseResources'..."></textarea>
+      <textarea id="analysis-input" rows="3" placeholder="例如：Gradle assembleRelease 失败，Execution failed for task ':app:mergeReleaseResources'..."></textarea>
       <div class="analysis-actions"><button class="primary" id="run-analysis">开始分析 <span>↗</span></button><span id="analysis-message" class="muted"></span></div>
       <div class="analysis-output-divider"></div>
       <div class="section-kicker">LIVE OUTPUT</div><div class="output-heading"><h2>输出结果</h2><span id="analysis-output-state">等待输入</span></div>
-      <pre id="analysis-log" class="analysis-log">提交后将显示日志定位、失败阶段和分析结果。</pre>
+      <pre id="analysis-log" class="analysis-log" tabindex="0" aria-label="实时分析日志">提交后将显示日志定位、失败阶段和分析结果。</pre>
+      <section id="analysis-result" class="analysis-result" aria-label="失败分析结果" hidden>
+        <dl class="analysis-result-facts">
+          <div><dt>失败原因</dt><dd><code id="analysis-failure-reason"></code></dd></div>
+          <div><dt>失败阶段</dt><dd><code id="analysis-failed-step"></code></dd></div>
+        </dl>
+        <div class="analysis-evidence-card">
+          <details id="analysis-evidence">
+            <summary><strong id="analysis-evidence-count">失败证据</strong><span class="evidence-expand">展开全部证据</span><span class="evidence-collapse">收起证据</span></summary>
+            <pre id="analysis-evidence-log" tabindex="0" aria-label="完整失败证据"></pre>
+          </details>
+          <ul id="analysis-evidence-preview" aria-label="证据预览"></ul>
+        </div>
+        <dl class="analysis-result-facts">
+          <div><dt>修复建议</dt><dd id="analysis-repair-suggestion"></dd></div>
+        </dl>
+      </section>
     </section>
     <aside class="analysis-progress card"><div class="section-kicker">REAL PIPELINE</div><div class="progress-title"><div><h2>分析流程</h2><p class="muted">根据任务事件实时更新</p></div><span id="progress-percent">0%</span></div>
       <div class="analysis-flow" role="group" aria-label="打包报错分析流程图">

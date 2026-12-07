@@ -4,6 +4,19 @@ const STAGES = ["parse", "archive", "worker", "analysis", "save_result"];
 const LABELS = { parse: "解析输入和补全参数", archive: "读取归档日志", worker: "读取打包机日志", analysis: "分析日志", save_result: "保存分析结果" };
 let scope;
 
+function compilerPreview(evidence) {
+  const entries = new Map();
+  for (const line of evidence) {
+    const match = /([^/\\]+)\((\d+),(\d+)\):\s*error\s+(CS\d+)\b/.exec(line);
+    if (!match) continue;
+    const [, file, row, column, code] = match;
+    const location = `${file.trim()}:${row}:${column}`;
+    entries.set(`${code} ${location}`, { code, location });
+    if (entries.size === 2) break;
+  }
+  return entries.values();
+}
+
 // Older tasks have only the original human-readable lifecycle events.
 export function progressForTask(task) {
   const stages = Object.fromEntries(STAGES.map(name => [name, "pending"]));
@@ -38,6 +51,37 @@ export async function mount() {
   const pageScope = scope;
   const q = s => document.querySelector(s);
   const input=q("#analysis-input"), log=q("#analysis-log"), title=q("#analysis-detail-title"), status=q("#analysis-detail-status"), state=q("#analysis-output-state"), msg=q("#analysis-message"), pct=q("#progress-percent"), caption=q("#progress-caption"), run=q("#run-analysis");
+  const resultPanel = q("#analysis-result"), disclosure = q("#analysis-evidence");
+  const evidenceLog = q("#analysis-evidence-log"), preview = q("#analysis-evidence-preview");
+  let evidence = [];
+  disclosure.ontoggle = () => {
+    if (disclosure.open) evidenceLog.textContent = evidence.join("\n");
+  };
+  const renderResult = result => {
+    resultPanel.hidden = !result?.failed_step;
+    disclosure.open = false;
+    evidence = Array.isArray(result?.evidence) ? result.evidence : [];
+    evidenceLog.textContent = "";
+    evidenceLog.scrollTop = 0;
+    preview.replaceChildren();
+    if (resultPanel.hidden) return;
+
+    q("#analysis-failure-reason").textContent = result.failure_reason || "未确认";
+    q("#analysis-failed-step").textContent = result.failed_step;
+    q("#analysis-repair-suggestion").textContent = result.repair_suggestion || "请根据该失败阶段检查对应构建模块。";
+    q("#analysis-evidence-count").textContent = `失败证据 · ${evidence.length} 条`;
+    disclosure.hidden = evidence.length === 0;
+    for (const { code, location } of compilerPreview(evidence)) {
+      const item = document.createElement("li");
+      const badge = document.createElement("code");
+      const path = document.createElement("code");
+      badge.className = "analysis-error-code";
+      badge.textContent = code;
+      path.textContent = location;
+      item.append(badge, path);
+      preview.append(item);
+    }
+  };
   let polling = false, busy = false;
   const renderProgress = task => {
     const progress = progressForTask(task);
@@ -74,13 +118,18 @@ export async function mount() {
     caption.textContent = task?.status === "failed" ? `流程失败 · ${progress.done} 个节点已完成` : task?.status === "completed" ? `分析完成 · ${progress.done} 个节点完成，${progress.skipped} 个跳过` : active ? `正在执行：${LABELS[active]} · ${progress.done} 个节点已完成` : `准备开始 · ${progress.done} 个节点已完成`;
   };
   const render = task => {
+    const follow = log.dataset.taskId !== task?.id || log.scrollHeight - log.scrollTop - log.clientHeight < 24;
     renderProgress(task);
+    renderResult(task?.result);
+    log.classList.toggle("compact", Boolean(task?.result?.failed_step));
     if (!task) { title.textContent="新建报错分析任务"; status.textContent="待提交"; state.textContent="等待输入"; log.textContent="提交后将显示日志定位、失败阶段和分析结果。"; return; }
     title.textContent=`报错分析任务 ${task.id}`; status.textContent=task.status; status.classList.toggle("done", task.status === "completed");
     input.value=task.input_text || input.value || "";
-    log.textContent=(task.events||[]).map(e=>`[${e.time}] ${e.message}`).join("\n");
-    if(task.result?.failed_step) log.textContent += `\n\n失败原因：${task.result.failure_reason||"未确认"}\n失败阶段：${task.result.failed_step}\n失败证据：\n${(task.result.evidence||[]).join("\n")}\n修复建议：${task.result.repair_suggestion||"请根据该失败阶段检查对应构建模块。"}`;
-    if(task.error) log.textContent += `\n\n${task.error}`;
+    const events = (task.events || []).map(event => `[${event.time}] ${event.message}`).join("\n");
+    const output = [events, task.error].filter(Boolean).join("\n\n");
+    if (log.textContent !== output) log.textContent = output;
+    log.dataset.taskId = task.id;
+    if (follow) log.scrollTop = log.scrollHeight;
     state.textContent=task.status === "completed" ? "分析完成" : task.status === "failed" ? "分析失败" : "分析中…";
   };
   const read = async id => {
