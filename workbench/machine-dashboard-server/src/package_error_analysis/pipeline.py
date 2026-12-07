@@ -73,12 +73,27 @@ def parse_input(text: str) -> dict[str, Any]:
     result: dict[str, Any] = {"raw": text}
     url = re.search(r"https?://[^\s)]+", text)
     if url: result["jenkins_url"] = url.group(0).rstrip("\\)]},.;")
-    for key in ("target_ip", "worktree_path"):
-        m = re.search(rf'{key}\s*[:=]\s*(?:"([^"\r\n]+)"|([^\s]+))', text, re.I)
-        if m: result[key] = m.group(1) or m.group(2)
+    field_aliases = {
+        "target_ip": ("target_ip", "Jenkins IP", "JenkinsIP"),
+        "worktree_path": ("worktree_path", "WorkTreePath", "Work Tree Path"),
+    }
+    for field, aliases in field_aliases.items():
+        label = "(?:" + "|".join(re.escape(alias) for alias in aliases) + ")"
+        # Values in pasted reports are line-oriented; use MULTILINE so the
+        # end-of-line anchor does not require the end of the whole report.
+        m = re.search(rf'{label}\s*[:=]\s*(?:"([^"\r\n]+)"|([^\r\n]+?)(?=\s+[A-Za-z][\w ]*\s*[:=]|\s*$))', text, re.I | re.M)
+        if m: result[field] = (m.group(1) or m.group(2)).strip()
     for key in ("version", "bundle", "Version", "BundleVersion"):
         m = re.search(rf"(?:{key})\s*[:=]\s*([\w.\-]+)", text, re.I)
         if m: result["bundle" if key.lower().startswith("bundle") else "version"] = m.group(1)
+    report = re.search(r"报告\s*[:：]\s*(?P<platform>Android|iOS)\s+(?P<stream>\w+)\s+(?P<bundle>\d+(?:\.\d+)+)(?:\s+(?P<branch>[^\s\r\n]+))?", text, re.I)
+    if report:
+        result.setdefault("platform", report.group("platform"))
+        # The title is: platform / release stream / bundle / branch.
+        # ``Master`` is the release stream; the path branch follows the bundle.
+        if report.group("branch"):
+            result.setdefault("branch", report.group("branch"))
+        result.setdefault("bundle", report.group("bundle"))
     m = re.search(r"(?:Build|构建号)\s*[:#]?\s*(\d+)", text, re.I)
     if m: result["build_number"] = m.group(1)
     m = re.search(r"(?:平台|platform)\s*[:=]\s*([\w-]+)", text, re.I)
@@ -129,12 +144,20 @@ def _find_mounted_log(info: dict[str, Any]) -> tuple[Path | None, str]:
 
 def _analyse_log(log: str, info: dict[str, Any]) -> dict[str, Any]:
     lines = log.splitlines()
+    joined = "\n".join(lines)
+    # Unity's outer BuildStep and the inner compiler failure are often
+    # reported separately; retain both so the result distinguishes the step
+    # that failed from the cause that stopped it.
+    build_step = None
+    step_match = re.search(r"(?:Running|运行)\s+Build\s*Step\s*['\"]([^'\"]+)['\"]|BuildStep\s*[:=]\s*([\w.]+)", joined, re.I)
+    if step_match:
+        build_step = step_match.group(1) or step_match.group(2)
     patterns = [
         ("SDK模块", r"BuildFolder[\\/]BuildTemporary|SDK|toolchain"),
         ("C#编译", r"error CS\d+|\.cs\(\d+,\d+\)"),
         ("Gradle", r"Gradle|Execution failed for task|manifest merger"),
         ("IL2CPP", r"IL2CPP|il2cpp"),
-        ("签名", r"signing|keystore|apksigner|codesign"),
+        ("签名", r"\bsigning\b|\bkeystore\b|\bapksigner\b|\bcodesign\b"),
         ("Xcode", r"Xcode|xcodebuild"),
     ]
     hits = []
@@ -146,11 +169,45 @@ def _analyse_log(log: str, info: dict[str, Any]) -> dict[str, Any]:
             if re.search(pattern, line, re.I):
                 hits.append((i, step, line.strip()))
                 break
+    result_base = {"build_step": build_step or "未识别", "machine_ip": info.get("target_ip", ""), "worktree_path": info.get("worktree_path", "")}
+    # Prefer the final BuildStep failure block. Earlier shader/toolchain
+    # diagnostics may be warnings or unrelated compilation noise; the tail
+    # block is the one that caused the build manager to stop.
+    failure_markers = [i for i, line in enumerate(lines) if "Error Happened While Running Build Step" in line or "Do Build Failed" in line]
+    if failure_markers:
+        end = failure_markers[-1]
+        marker_match = re.search(r"Error Happened While Running Build Step\s*['\"]([^'\"]+)", lines[end])
+        if marker_match:
+            result_base["build_step"] = marker_match.group(1)
+        window_start = max(0, end - 250)
+        scoped = [(i, line) for i, line in enumerate(lines[window_start:end + 1], window_start)]
+        scoped_hits = []
+        for i, line in scoped:
+            if not failure_signal.search(line):
+                continue
+            for candidate_step, pattern in patterns:
+                if re.search(pattern, line, re.I):
+                    scoped_hits.append((i, candidate_step, line.strip()))
+                    break
+        if scoped_hits:
+            hits = scoped_hits
     if not hits:
-        return {"failure_reason": "日志中未找到可确认的底层失败信号", "failed_step": "未识别", "evidence": lines[-20:]}
+        return {**result_base, "failure_reason": "日志中未找到可确认的底层失败信号", "failed_step": build_step or "未识别", "cause_category": "未识别", "evidence": lines[-20:], "key_logs": lines[-20:], "requires_project": False, "repair_suggestion": "补充完整 Unity 构建日志，尤其是失败 BuildStep 前后的异常和错误行。"}
     index, step, line = hits[0]
     evidence = [x.strip() for x in lines[max(0, index-3): min(len(lines), index+17)] if x.strip()][:20]
-    return {"failure_reason": line, "failed_step": step, "evidence": evidence, "requires_project": step in {"SDK模块", "C#编译"}}
+    root_cause = line
+    cs_errors = [x.strip() for x in lines if re.search(r"error CS\d+|does not exist in the current context|could not be found", x, re.I)]
+    if cs_errors:
+        root_cause = cs_errors[0]
+    suggestions = {
+        "C#编译": "检查缺失类型/命名空间所属脚本是否存在、是否被平台条件编译排除，以及 asmdef 引用和分支同步；修复编译错误后重新执行该 BuildStep。",
+        "SDK模块": "在目标打包机核对 SDK、工具链和 BuildTemporary 目录权限/内容，并确认工程处于正确打包分支。",
+        "Gradle": "检查 Gradle 任务首个失败行、依赖版本、Manifest 合并冲突及 JDK/Android SDK 配置。",
+        "IL2CPP": "检查 IL2CPP 首个编译错误、Unity 版本、C++ 工具链和目标架构配置。",
+        "签名": "检查 keystore 路径、别名、密码配置及签名工具版本。",
+        "Xcode": "检查 Xcode 工程生成结果、证书/Provisioning Profile 和 xcodebuild 首个错误。",
+    }
+    return {**result_base, "failed_step": result_base["build_step"], "cause_category": step, "failure_reason": root_cause, "direct_cause": root_cause, "evidence": evidence, "key_logs": evidence, "requires_project": step in {"SDK模块", "C#编译"}, "repair_suggestion": suggestions.get(step, "围绕该 BuildStep 的首个 error/exception 检查输入、环境和前置步骤。")}
 
 def _codex_summary(result: dict[str, Any], info: dict[str, Any]) -> dict[str, str]:
     """Optionally turn deterministic facts into readable Chinese; facts remain authoritative."""
@@ -309,6 +366,7 @@ def _analysis_node(state: AnalysisState) -> dict[str, Any]:
     summary = _codex_summary(result, state["info"])
     if summary.get("repair_suggestion"):
         result["repair_suggestion"] = summary["repair_suggestion"]
+    result.setdefault("machine_ip", state["info"].get("target_ip", ""))
     enabled = os.environ.get("BUILD_PACKAGE_FAIL_CODEX", "").lower() in {"1", "true", "yes", "on"}
     _event(state["task"], "模型建议：已生成" if summary.get("repair_suggestion") else ("模型建议：未生成，保留规则分析结果" if enabled else "模型建议：未启用，已跳过"))
     return {"result": result}

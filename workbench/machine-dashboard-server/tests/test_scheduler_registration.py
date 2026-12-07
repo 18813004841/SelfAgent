@@ -55,7 +55,8 @@ class SchedulerRegistrationTest(unittest.TestCase):
         self.assertEqual(tool['tool_id'], 'test-scheduler')
         self.assertEqual(tool['type'], 'scheduler')
         self.assertTrue(Path(tool['entry']).is_file())
-        with patch('schedulers.test_scheduler.time.sleep'):
+        with patch('schedulers.test_scheduler.time.sleep'), \
+             patch('schedulers.test_scheduler.logger'):
             self.controller_type().execute(result['id'])
         self.assertEqual(self.rows('schedules')[0]['last_status'], 'succeeded')
         self.assertEqual(self.rows('runs')[0]['status'], 'succeeded')

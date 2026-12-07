@@ -26,7 +26,7 @@ async function initTestScheduler() {
         t.last_status ||
         "未执行";
       document.getElementById("test-progress").textContent =
-        (t.progress_current || 0) + "/" + (t.progress_total || 10);
+        (t.progress_current || 0) + "/" + (t.progress_total || 30);
       document.getElementById("test-runs").textContent =
         (t.runs || [])
           .map(

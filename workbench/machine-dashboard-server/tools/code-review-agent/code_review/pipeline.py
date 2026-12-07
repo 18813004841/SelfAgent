@@ -57,9 +57,10 @@ class ReviewPipeline:
         self.log_callback = log or (lambda **_: None)
         self.cancel_callback = cancel or (lambda: False)
         self.notification_attempted = notification_attempted or (lambda: None)
-        self.step_total = 14
+        self.step_total = 15
         self.step = 0
         self.step_name = ""
+        self._verification_results: list[dict[str, Any]] = []
 
     def _ensure_running(self) -> None:
         if self.cancel_callback():
@@ -318,6 +319,86 @@ class ReviewPipeline:
             raise ValueError("codex_batch_files 必须在 1 到 50 之间")
         ordered = sorted(set(files), key=lambda path: (str(Path(path).parent).casefold(), path.casefold()))
         return [ordered[i:i + batch_size] for i in range(0, len(ordered), batch_size)]
+
+    @staticmethod
+    def format_verification_prompt(old_sha: str, current_sha: str, findings: list[Finding]) -> str:
+        candidates = [{"id": index, **finding.as_dict()} for index, finding in enumerate(findings)]
+        return (
+            "你正在服务器工程目录中独立复核另一轮代码审查产生的候选问题。"
+            "这是一次全新的核验，不得假设或沿用此前审查会话的分析。不要修改任何文件，不要执行破坏性命令。\n"
+            f"变更范围：{old_sha}..{current_sha}\n"
+            "请对每个候选问题读取当前快照源码、Git diff、调用方、生命周期和相关配置，判断所述问题是否真实存在，"
+            "并确认问题行属于该变更范围的新增或修改行。证据不足、仅有可能性、依赖未验证假设时必须判定为 false。\n"
+            "只输出一个 JSON 对象，不要输出 Markdown、解释或代码块。结构必须是 "
+            '{"verifications":[{"id":0,"confirmed":true,"reason":"基于具体代码的简短证据"}]}。'
+            "必须逐项返回全部 id，不能新增、遗漏或重复；confirmed 必须是布尔值，reason 不能为空。\n"
+            "候选问题（JSON）：\n" + json.dumps(candidates, ensure_ascii=False)
+        )
+
+    @staticmethod
+    def parse_verifications(content: str, expected_count: int) -> list[dict[str, Any]]:
+        text = content.strip()
+        fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
+        if fenced:
+            text = fenced.group(1).strip()
+        start = text.find("{")
+        if start < 0:
+            raise ValueError("Codex 反查结果不是 JSON 对象")
+        parsed, _ = json.JSONDecoder().raw_decode(text[start:])
+        if not isinstance(parsed, dict):
+            raise ValueError("Codex 反查结果不是 JSON 对象")
+        items = parsed.get("verifications")
+        if not isinstance(items, list) or len(items) != expected_count:
+            raise ValueError("Codex 反查结果数量与候选问题不一致")
+        expected_ids = set(range(expected_count))
+        actual_ids = {item.get("id") for item in items if isinstance(item, dict)}
+        if actual_ids != expected_ids or len(actual_ids) != len(items):
+            raise ValueError("Codex 反查结果存在遗漏、重复或无效 id")
+        for item in items:
+            if not isinstance(item.get("confirmed"), bool):
+                raise ValueError("Codex 反查结果 confirmed 必须是布尔值")
+            if not str(item.get("reason") or "").strip():
+                raise ValueError("Codex 反查结果 reason 不能为空")
+        return sorted(items, key=lambda item: item["id"])
+
+    def verify_findings(self, findings: list[Finding], old_sha: str, current_sha: str,
+                        report_dir: Path, runner: CodexRunner) -> tuple[list[Finding], bool]:
+        """Recheck candidates in fresh Codex exec calls before reporting them."""
+        if not findings:
+            return [], False
+        batch_size = int(self.config.model_service.get("codex_verification_batch_findings", 10))
+        if batch_size < 1 or batch_size > 50:
+            raise ValueError("codex_verification_batch_findings 必须在 1 到 50 之间")
+        confirmed: list[Finding] = []
+        verification_failed = False
+        for batch_index, start in enumerate(range(0, len(findings), batch_size), 1):
+            self._ensure_running()
+            batch = findings[start:start + batch_size]
+            prompt = self.format_verification_prompt(old_sha, current_sha, batch)
+            input_path = report_dir / f"codex-verification-input-{batch_index:03d}.md"
+            output_path = report_dir / f"codex-verification-output-{batch_index:03d}.txt"
+            input_path.write_text(prompt, encoding="utf-8")
+            try:
+                # CodexRunner never supplies a session_id, so every verification
+                # uses a new `codex exec` and cannot inherit review history.
+                content = runner.run(prompt, self.cancel_callback)
+                output_path.write_text(content, encoding="utf-8")
+                decisions = self.parse_verifications(content, len(batch))
+                kept = []
+                for decision, finding in zip(decisions, batch):
+                    if decision["confirmed"]:
+                        confirmed.append(finding)
+                        kept.append(decision["id"])
+                # Store the complete decision evidence without adding it to the
+                # Feishu-facing finding text.
+                self._verification_results.append({"name": "codex-verification", "batch": batch_index, "status": "passed", "candidates": len(batch), "confirmed": len(kept), "decisions": decisions})
+            except (CodexRunnerError, json.JSONDecodeError, OSError, ValueError) as exc:
+                if self.cancel_callback():
+                    raise RuntimeError("代码检查已终止") from exc
+                verification_failed = True
+                self._verification_results.append({"name": "codex-verification", "batch": batch_index, "status": "failed", "candidates": len(batch), "error": str(exc)})
+                logger.warning("review.codex.verification_failed batch=%s error_type=%s", batch_index, type(exc).__name__)
+        return confirmed, verification_failed
 
     @staticmethod
     def finding_matches_skill(item: dict[str, Any], rules: list[dict[str, Any]]) -> bool:
@@ -583,6 +664,26 @@ class ReviewPipeline:
             result.warnings.append(f"模型服务不可用或返回格式无效: {exc}")
             result.status = "error"
         # Reuse attribution when multiple rules report the same source line.
+        if result.findings:
+            candidate_count = len(result.findings)
+            self._step("反查候选问题", candidates=candidate_count)
+            verification_runner = CodexRunner(
+                self.root,
+                self.config.model_service.get("timeout_seconds", 900),
+                self.config.model_service.get("executable"),
+                str(self.config.model_service.get("model") or "").strip() or None,
+                self.config.model_service.get("sandbox", "read-only"),
+            )
+            verified, verification_failed = self.verify_findings(
+                result.findings, old, current, diff_path.parent, verification_runner
+            )
+            result.findings = verified
+            result.tool_results.extend(self._verification_results)
+            if verification_failed:
+                result.status = "error"
+                result.agent_status = "partial"
+                result.warnings.append("部分问题反查失败，未确认的问题未发送飞书")
+            self._done("反查候选问题", candidates=candidate_count, confirmed=len(verified), failed=verification_failed)
         if self.config.checks.get("enrich_attribution", True):
             attributions = {}
             for finding in result.findings:
@@ -633,4 +734,3 @@ class ReviewPipeline:
         logger.info("review.end status=%s current_sha=%s findings=%d agent_status=%s", result.status, current, len(result.findings), result.agent_status)
         if result.status == "passed": self.save_successful_check(state_path, current, datetime.now().isoformat(timespec="seconds"))
         return result
-

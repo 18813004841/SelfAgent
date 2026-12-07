@@ -103,7 +103,7 @@ class AnalysisGraphTests(unittest.TestCase):
             path.write_text("SDK initialized\nerror CS1234: test", encoding="utf-8")
             task, calls = self.run_task(path)
         self.assertEqual(task["status"], "completed")
-        self.assertEqual(task["result"]["failed_step"], "C#编译")
+        self.assertEqual(task["result"]["cause_category"], "C#编译")
         self.assertEqual(calls, [])
         messages = [event["message"] for event in task["events"]]
         for label in ("解析输入和补全参数", "读取归档日志", "分析日志", "保存分析结果"):
@@ -146,9 +146,30 @@ class AnalysisGraphTests(unittest.TestCase):
         info = pipeline.parse_input('target_ip: 10.0.0.1 worktree_path: "C:\\Build Jobs\\Game"')
         self.assertEqual(info["worktree_path"], "C:\\Build Jobs\\Game")
 
+    def test_parse_jenkins_report_labels(self):
+        text = """报告: Android Master 25.4.2000009.6711 opt/mini_to_normal
+Jenkins IP:10.0.27.169
+WorkTreePath:/Users/kingsgroup/Projects/base/android/koa_android_mini_hybrid"""
+        info = pipeline.parse_input(text)
+        self.assertEqual(info["platform"], "Android")
+        self.assertEqual(info["branch"], "opt/mini_to_normal")
+        self.assertEqual(info["bundle"], "25.4.2000009.6711")
+        self.assertEqual(info["target_ip"], "10.0.27.169")
+        self.assertEqual(info["worktree_path"], "/Users/kingsgroup/Projects/base/android/koa_android_mini_hybrid")
+
     def test_no_failure_signal_is_not_diagnosed_as_sdk(self):
         result = pipeline._analyse_log("SDK initialized\nGradle started", {})
         self.assertEqual(result["failed_step"], "未识别")
+
+    def test_analysis_returns_build_step_root_cause_machine_and_suggestion(self):
+        log = """Running Build Step 'BuildAssetBundleBuildStep'\nAssets/_Script/General/GameEngine.cs(731,48): error CS0246: type could not be found\nError Happened While Running Build Step 'BuildAssetBundleBuildStep'"""
+        result = pipeline._analyse_log(log, {"target_ip": "10.0.27.169", "worktree_path": "/project"})
+        self.assertEqual(result["build_step"], "BuildAssetBundleBuildStep")
+        self.assertEqual(result["failed_step"], "BuildAssetBundleBuildStep")
+        self.assertEqual(result["cause_category"], "C#编译")
+        self.assertIn("error CS0246", result["failure_reason"])
+        self.assertEqual(result["machine_ip"], "10.0.27.169")
+        self.assertTrue(result["repair_suggestion"])
 
 
 if __name__ == "__main__":
