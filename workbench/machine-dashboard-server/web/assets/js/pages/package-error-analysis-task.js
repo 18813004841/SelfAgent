@@ -4,19 +4,6 @@ const STAGES = ["parse", "archive", "worker", "analysis", "save_result"];
 const LABELS = { parse: "解析输入和补全参数", archive: "读取归档日志", worker: "读取打包机日志", analysis: "分析日志", save_result: "保存分析结果" };
 let scope;
 
-function compilerPreview(evidence) {
-  const entries = new Map();
-  for (const line of evidence) {
-    const match = /([^/\\]+)\((\d+),(\d+)\):\s*error\s+(CS\d+)\b/.exec(line);
-    if (!match) continue;
-    const [, file, row, column, code] = match;
-    const location = `${file.trim()}:${row}:${column}`;
-    entries.set(`${code} ${location}`, { code, location });
-    if (entries.size === 2) break;
-  }
-  return entries.values();
-}
-
 // Older tasks have only the original human-readable lifecycle events.
 export function progressForTask(task) {
   const stages = Object.fromEntries(STAGES.map(name => [name, "pending"]));
@@ -52,7 +39,7 @@ export async function mount() {
   const q = s => document.querySelector(s);
   const input=q("#analysis-input"), log=q("#analysis-log"), title=q("#analysis-detail-title"), status=q("#analysis-detail-status"), state=q("#analysis-output-state"), msg=q("#analysis-message"), pct=q("#progress-percent"), caption=q("#progress-caption"), run=q("#run-analysis");
   const resultPanel = q("#analysis-result"), disclosure = q("#analysis-evidence");
-  const evidenceLog = q("#analysis-evidence-log"), preview = q("#analysis-evidence-preview");
+  const evidenceLog = q("#analysis-evidence-log");
   let evidence = [];
   disclosure.ontoggle = () => {
     if (disclosure.open) evidenceLog.textContent = evidence.join("\n");
@@ -63,24 +50,12 @@ export async function mount() {
     evidence = Array.isArray(result?.evidence) ? result.evidence : [];
     evidenceLog.textContent = "";
     evidenceLog.scrollTop = 0;
-    preview.replaceChildren();
     if (resultPanel.hidden) return;
 
     q("#analysis-failure-reason").textContent = result.failure_reason || "未确认";
     q("#analysis-failed-step").textContent = result.failed_step;
     q("#analysis-repair-suggestion").textContent = result.repair_suggestion || "请根据该失败阶段检查对应构建模块。";
-    q("#analysis-evidence-count").textContent = `失败证据 · ${evidence.length} 条`;
     disclosure.hidden = evidence.length === 0;
-    for (const { code, location } of compilerPreview(evidence)) {
-      const item = document.createElement("li");
-      const badge = document.createElement("code");
-      const path = document.createElement("code");
-      badge.className = "analysis-error-code";
-      badge.textContent = code;
-      path.textContent = location;
-      item.append(badge, path);
-      preview.append(item);
-    }
   };
   let polling = false, busy = false;
   const renderProgress = task => {
