@@ -8,7 +8,7 @@ function inspect(input) {
  let root; try { root = fs.realpathSync(input); if (!fs.statSync(root).isDirectory()) throw Error(); } catch { throw Error('工程目录不存在或无法访问'); }
  const game = path.join(root, 'Game');
  const has = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
- const trace = has(path.join(game, 'Tools', 'UnityTracepoint', 'capture.py')) && has(path.join(game, 'Tools', 'UnityTracepoint', 'server.py'));
+ const trace = has(path.join(game, 'Tools', 'UnityTracepoint', 'capture.py')) && has(path.join(game, 'Tools', 'UnityTracepoint', 'tracepoint.py'));
  const profiler = has(path.join(game, 'Tools', 'UnityTracepoint', 'profiler_watch.py'));
  const bridge = has(path.join(game, 'Assets', 'Editor', 'ProfilerAnalysis', 'ProfileData', 'ProfilerWatchBridge.cs'));
  const editorInstance = has(path.join(game, 'Library', 'EditorInstance.json'));
