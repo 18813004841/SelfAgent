@@ -1389,3 +1389,23 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .analysis-evidence-card details[open] .evidence-collapse { display: inline; }
 .analysis-evidence-card pre { max-height: min(40vh, 22rem); margin: 8px; }
 .analysis-progress .flow-node.skipped { opacity: .85; }
+.analysis-log-disclosure > summary {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  cursor: pointer;
+  font-weight: 600;
+}
+.analysis-log-disclosure[open] > summary { margin-bottom: 6px; }
+.analysis-detail .analysis-progress { min-height: 0; }
+.analysis-flow-disclosure > summary { cursor: pointer; }
+.analysis-progress .progress-title > .analysis-flow-heading {
+  padding: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 21px;
+  font-weight: 700;
+}
+.analysis-flow-heading::after { content: " ▸"; font-size: 14px; }
+.analysis-flow-disclosure[open] .analysis-flow-heading::after { content: " ▾"; }

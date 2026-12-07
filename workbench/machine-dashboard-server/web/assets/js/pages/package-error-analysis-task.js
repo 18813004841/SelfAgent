@@ -40,6 +40,12 @@ export async function mount() {
   const input=q("#analysis-input"), log=q("#analysis-log"), title=q("#analysis-detail-title"), status=q("#analysis-detail-status"), state=q("#analysis-output-state"), msg=q("#analysis-message"), pct=q("#progress-percent"), caption=q("#progress-caption"), run=q("#run-analysis");
   const resultPanel = q("#analysis-result"), disclosure = q("#analysis-evidence");
   const evidenceLog = q("#analysis-evidence-log");
+  const logDisclosure = q("#analysis-log-disclosure");
+  const flowDisclosure = q("#analysis-flow-disclosure");
+  let displayedTaskId, displayedTerminal;
+  logDisclosure.ontoggle = () => {
+    if (logDisclosure.open) log.scrollTop = log.scrollHeight;
+  };
   let evidence = [];
   disclosure.ontoggle = () => {
     if (disclosure.open) evidenceLog.textContent = evidence.join("\n");
@@ -96,6 +102,12 @@ export async function mount() {
     const follow = log.dataset.taskId !== task?.id || log.scrollHeight - log.scrollTop - log.clientHeight < 24;
     renderProgress(task);
     renderResult(task?.result);
+    const terminal = ["completed", "failed"].includes(task?.status);
+    if (displayedTaskId !== task?.id || displayedTerminal !== terminal) {
+      logDisclosure.open = flowDisclosure.open = !terminal;
+      displayedTaskId = task?.id;
+      displayedTerminal = terminal;
+    }
     log.classList.toggle("compact", Boolean(task?.result?.failed_step));
     if (!task) { title.textContent="新建报错分析任务"; status.textContent="待提交"; state.textContent="等待输入"; log.textContent="提交后将显示日志定位、失败阶段和分析结果。"; return; }
     title.textContent=`报错分析任务 ${task.id}`; status.textContent=task.status; status.classList.toggle("done", task.status === "completed");

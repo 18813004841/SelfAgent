@@ -7,7 +7,10 @@
       <div class="analysis-actions"><button class="primary" id="run-analysis">开始分析 <span>↗</span></button><span id="analysis-message" class="muted"></span></div>
       <div class="analysis-output-divider"></div>
       <div class="section-kicker">LIVE OUTPUT</div><div class="output-heading"><h2>输出结果</h2><span id="analysis-output-state">等待输入</span></div>
-      <pre id="analysis-log" class="analysis-log" tabindex="0" aria-label="实时分析日志">提交后将显示日志定位、失败阶段和分析结果。</pre>
+      <details id="analysis-log-disclosure" class="analysis-log-disclosure" open>
+        <summary>分析过程日志</summary>
+        <pre id="analysis-log" class="analysis-log" tabindex="0" aria-label="实时分析日志">提交后将显示日志定位、失败阶段和分析结果。</pre>
+      </details>
       <section id="analysis-result" class="analysis-result" aria-label="失败分析结果" hidden>
         <dl class="analysis-result-facts">
           <div><dt>失败原因</dt><dd><code id="analysis-failure-reason"></code></dd></div>
@@ -24,7 +27,9 @@
         </dl>
       </section>
     </section>
-    <aside class="analysis-progress card"><div class="section-kicker">REAL PIPELINE</div><div class="progress-title"><div><h2>分析流程</h2><p class="muted">根据任务事件实时更新</p></div><span id="progress-percent">0%</span></div>
+    <aside class="analysis-progress card"><div class="section-kicker">REAL PIPELINE</div>
+      <details id="analysis-flow-disclosure" class="analysis-flow-disclosure" open>
+        <summary class="progress-title"><span class="analysis-flow-heading">分析流程</span><span id="progress-percent">0%</span></summary>
       <div class="analysis-flow" role="group" aria-label="打包报错分析流程图">
         <svg class="flow-links" viewBox="0 0 600 540" preserveAspectRatio="none" aria-hidden="true">
           <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
@@ -43,7 +48,9 @@
         <div class="progress-node flow-node flow-analysis" data-step="analysis"><div><strong>分析日志</strong><small>提取证据，可选模型建议</small><span class="flow-status">等待</span></div></div>
         <div class="progress-node flow-node flow-save" data-step="save_result"><div><strong>保存分析结果</strong><small>保存结果与任务状态</small><span class="flow-status">等待</span></div></div>
         <div class="flow-node flow-failure" id="flow-failure"><div><strong>记录任务失败</strong><small>图外异常处理（任一步）</small><span class="flow-status">等待</span></div></div>
-      </div><div class="progress-foot"><span class="pulse"></span><span id="progress-caption">准备开始 · 0 个阶段已完成</span></div>
+      </div>
+      </details>
+      <div class="progress-foot"><span class="pulse"></span><span id="progress-caption">准备开始 · 0 个阶段已完成</span></div>
     </aside>
   </div>
 </div>
