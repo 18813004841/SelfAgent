@@ -122,12 +122,14 @@ def _run_turn(user_id, session_id, codex_id, messages):
         logger.info("server_codex.turn.begin id=%s user=%s", session_id, user_id)
         prompt = (
             "在当前 machine-dashboard-server 工作目录内完成下列服务器维护请求。"
-            "每轮的可读写范围以当前工具运行环境为准。先遵循工程开发规则，完成后说明修改和验证结果。\n\n"
+            "维护会话保存在工作台服务端，所有有权限的用户都能看到。需要操作打包机时，从当前工作台进程访问中央服务器，再由中央服务器把任务发给目标机器。中央服务器地址以工作台配置为准，默认是 http://10.0.27.95:18765。连接中央服务器失败时，说明是当前执行环境到中央服务器失败，不要把它说成目标机器执行失败。先遵循工程开发规则，完成后说明修改和验证结果。\n\n"
             + messages[-1]["text"]
         )
         config = {
             "approval_policy": '"never"',
-            "default_permissions": '":workspace"',
+            "default_permissions": '"maintenance_network"',
+            "permissions.maintenance_network.extends": '":workspace"',
+            "permissions.maintenance_network.network.enabled": "true",
         }
         if os.name == "nt":
             config["windows.sandbox"] = '"unelevated"'

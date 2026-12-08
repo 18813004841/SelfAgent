@@ -40,9 +40,9 @@ Windows 重启时也会关闭由 `一键启动.bat` 或 `start-local-agent.bat` 
 
 重命名通过页面内名称表单保存，不依赖浏览器弹窗。点击「删除会话」后需在页面内确认；删除仅移除本人在工作台保存的会话与消息，不删除 Codex CLI 自身历史或工程文件。正在执行维护的会话不能删除，删除后选择剩余会话，全部删除后显示新建提示。
 
-页面通过 `POST /api/server-maintenance/codex/sessions/{id}/rename` 提交 `{title}`，通过同一会话的 `/delete` 提交 `{}`；均携带 `X-Workbench-Action: server-codex`，沿用管理员认证。成功返回 `200 {ok: true}`（重命名另返回 `title`），本人会话不存在返回 404，参数错误返回 400，执行中删除返回 409。删除复用服务端维护锁与现有 SQLite 仓储，不新增存储或跨项目依赖。验证命令：`python -m unittest discover -s tests -p test_server_codex_sessions.py`、`node tests/test_server_codex_sessions.mjs`。
+页面通过 `POST /api/server-maintenance/codex/sessions/{id}/rename` 提交 `{title}`，通过同一会话的 `/delete` 提交 `{}`；均携带 `X-Workbench-Action: server-codex`，沿用管理员认证。成功返回 `200 {ok: true}`（重命名另返回 `title`），会话不存在返回 404，参数错误返回 400，执行中删除返回 409。删除复用服务端维护锁与现有 SQLite 仓储，不新增存储或跨项目依赖。验证命令：`python -m unittest discover -s tests -p test_server_codex_sessions.py`、`node tests/test_server_codex_sessions.mjs`。
 
-需要在运行工作台的服务器账号下安装并登录支持命名权限配置的 Codex CLI。工作台从 `WORKBENCH_CODEX_EXECUTABLE` 或该账号的 PATH 解析 CLI，并沿用该账号的 CLI 登录和配置。新会话与续聊都显式使用 `machine-dashboard-server` 工作目录和内置可写的 `:workspace` 权限配置。Windows 后台进程使用原生 `unelevated` 沙箱，各会话共用同一工作目录，不同会话可以并行执行，同一会话执行期间拒绝重复提交和删除；完成或失败仅释放该会话。并行任务修改同一文件可能相互影响。若命令仍被策略拒绝，请核对服务器运行账号的 CLI 沙箱和系统策略配置。页面显示任务结果后，可从顶栏重启服务器验证修改。
+需要在运行工作台的服务器账号下安装并登录支持命名权限配置的 Codex CLI。工作台从 `WORKBENCH_CODEX_EXECUTABLE` 或该账号的 PATH 解析 CLI，并沿用该账号的 CLI 登录和配置。新会话与续聊都显式使用 `machine-dashboard-server` 工作目录。文件权限沿用 `:workspace`，并额外允许访问网络，以便连接中央服务器后把任务发给目标机器。会话保存在服务端，有权限的用户看到同一份维护会话。Windows 后台进程使用原生 `unelevated` 沙箱，各会话共用同一工作目录，不同会话可以并行执行，同一会话执行期间拒绝重复提交和删除；完成或失败仅释放该会话。并行任务修改同一文件可能相互影响。若命令仍被策略拒绝，请核对服务器运行账号的 CLI 沙箱和系统策略配置。页面显示任务结果后，可从顶栏重启服务器验证修改。
 
 ## 局域网访问与客户机配置
 

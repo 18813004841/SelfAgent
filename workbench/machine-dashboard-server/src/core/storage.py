@@ -198,6 +198,11 @@ def connect():
         "ALTER TABLE local_codex_tasks ADD COLUMN session_id TEXT",
         "ALTER TABLE local_codex_tasks ADD COLUMN skill_paths_json TEXT NOT NULL DEFAULT '[]'",
         "ALTER TABLE local_codex_tasks ADD COLUMN allow_extra_rules INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE package_error_analyses ADD COLUMN codex_session_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE package_error_analyses ADD COLUMN chat_json TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE package_error_analyses ADD COLUMN log_path TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE package_error_analyses ADD COLUMN chat_running INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE package_error_analyses ADD COLUMN pause_requested INTEGER NOT NULL DEFAULT 0",
     ):
         try:
             db.execute(statement)

@@ -118,6 +118,7 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-08 | 打包报错分析的日志分析读取 package-log-analysis 技能，将技能与完整日志提交给 Codex CLI。分析先确定失败 BuildStep，再确定该步骤根因，并返回证据和优化建议 | `skills/package-log-analysis/SKILL.md`、`src/package_error_analysis/pipeline.py` |
 | 2026-12-07 | 打包报错分析保留实时输出与完整流程图；完成态默认折叠失败证据，展开时按原顺序显示任务结果中的证据 | `web/pages/package-error-analysis-task.html`、`web/assets/js/pages/package-error-analysis-task.js` |
 | 2026-12-04 | 服务器会话重命名在当前条目内编辑，删除确认浮层锚定删除按钮；切换会话取消未提交编辑，复用原 rename/delete 接口 | `web/assets/js/pages/server-codex.js` |
 | 2026-12-04 | 页面创建内置调度任务时，在同一事务补齐工具登记并创建任务；明确的内置工具登记冲突使用 SchedulerRegistrationError 上报智能维护，外部工具不存在及参数错误仍按 ValueError 处理 | `src/schedulers/scheduler_controller.py`、`src/core/repositories.py`、`src/intelligent_maintenance/incidents.py` |

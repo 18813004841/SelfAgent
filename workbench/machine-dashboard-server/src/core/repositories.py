@@ -340,20 +340,21 @@ class CentralAiSessionRepository:
 
 
 class ServerCodexSessionRepository:
-    """服务器维护会话按账号读写，Codex 会话 ID 由服务端写入。"""
+    """服务器维护会话在服务端共享，Codex 会话 ID 由服务端写入。创建时记录账号。"""
 
     def list(self, user_id):
+        del user_id
         with closing(connect()) as db:
             rows = db.execute(
-                "SELECT id, title, updated_at FROM server_codex_sessions WHERE user_id=? ORDER BY updated_at DESC, rowid DESC",
-                (user_id,),
+                "SELECT id, title, updated_at FROM server_codex_sessions ORDER BY updated_at DESC, rowid DESC"
             )
             return [dict(row) for row in rows]
 
     def get(self, user_id, session_id):
+        del user_id
         with closing(connect()) as db:
             row = db.execute(
-                "SELECT * FROM server_codex_sessions WHERE user_id=? AND id=?", (user_id, session_id)
+                "SELECT * FROM server_codex_sessions WHERE id=?", (session_id,)
             ).fetchone()
             if row is None:
                 return None
@@ -374,23 +375,23 @@ class ServerCodexSessionRepository:
         with closing(connect()) as db, db:
             db.execute(
                 """UPDATE server_codex_sessions SET messages_json=?, updated_at=CURRENT_TIMESTAMP
-                   WHERE user_id=? AND id=?""",
-                (json.dumps(messages, ensure_ascii=False), user_id, session_id),
+                   WHERE id=?""",
+                (json.dumps(messages, ensure_ascii=False), session_id),
             )
 
     def rename(self, user_id, session_id, title):
         with closing(connect()) as db, db:
             updated = db.execute(
-                "UPDATE server_codex_sessions SET title=? WHERE user_id=? AND id=?",
-                (title, user_id, session_id),
+                "UPDATE server_codex_sessions SET title=? WHERE id=?",
+                (title, session_id),
             )
             return updated.rowcount == 1
 
     def delete(self, user_id, session_id):
         with closing(connect()) as db, db:
             deleted = db.execute(
-                "DELETE FROM server_codex_sessions WHERE user_id=? AND id=?",
-                (user_id, session_id),
+                "DELETE FROM server_codex_sessions WHERE id=?",
+                (session_id,)
             )
             return deleted.rowcount == 1
 
@@ -398,6 +399,6 @@ class ServerCodexSessionRepository:
         with closing(connect()) as db, db:
             db.execute(
                 """UPDATE server_codex_sessions SET codex_session_id=?
-                   WHERE user_id=? AND id=? AND codex_session_id IS NULL""",
-                (codex_id, user_id, session_id),
+                   WHERE id=? AND codex_session_id IS NULL""",
+                (codex_id, session_id),
             )

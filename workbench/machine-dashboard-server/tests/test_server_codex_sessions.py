@@ -54,11 +54,11 @@ class SessionRoutesTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '')[1]['sessions'], [])
         self.assertEqual(self.call('POST', path + '/delete', {})[0], 404)
 
-    def test_other_account_cannot_rename_or_delete(self):
+    def test_other_account_sees_and_can_rename(self):
         path = '/' + self.session
-        self.assertEqual(self.call('POST', path + '/rename', {'title': 'other'}, user=2)[0], 404)
-        self.assertEqual(self.call('POST', path + '/delete', {}, user=2)[0], 404)
-        self.assertEqual(server_codex.repo.get(1, self.session)['title'], 'original')
+        self.assertEqual(self.call('GET', path, user=2)[1]['session']['title'], 'original')
+        self.assertEqual(self.call('POST', path + '/rename', {'title': 'other'}, user=2)[1]['title'], 'other')
+        self.assertEqual(self.call('GET', '', user=2)[1]['sessions'][0]['id'], self.session)
 
     def test_running_session_delete_is_rejected(self):
         with patch.object(server_codex, '_active_sessions', {self.session}):
@@ -83,7 +83,7 @@ class SessionRoutesTest(unittest.TestCase):
             during = self.call('GET', path)[1]['session']
             self.assertTrue(during['running'])
             self.assertEqual(during['messages'][0]['progress'][-1]['text'], '命令：check')
-            self.assertEqual(self.call('GET', path, user=2)[0], 404)
+            self.assertEqual(self.call('GET', path, user=2)[0], 200)
             emit({'type': 'item.completed', 'item': {
                 'type': 'command_execution', 'command': 'check', 'status': 'completed',
                 'aggregated_output': 'passed'}})

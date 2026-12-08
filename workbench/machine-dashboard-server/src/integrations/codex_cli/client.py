@@ -48,7 +48,11 @@ class CodexCliClient:
                 on_event: Callable[[dict[str, Any]], None] | None = None,
                 config_overrides: dict[str, str] | None = None,
                 ignore_user_config: bool = False,
-                pin_resume_cwd: bool = False) -> CodexCliResult:
+                pin_resume_cwd: bool = False,
+                idle_timeout: float | None = None,
+                max_timeout: float | None = None,
+                paused: Callable[[], bool] | None = None,
+                on_process: Callable[[int], None] | None = None) -> CodexCliResult:
         project = Path(cwd).resolve()
         command = self.resolve_executable()
         args = [command, "exec"]
@@ -73,6 +77,7 @@ class CodexCliClient:
             args += ["-c", f"{key}={value}"]
         proc: subprocess.Popen[str] | None = None
         events: list[dict[str, Any]] = []
+        activity = {"at": time.monotonic()}
         def stop_process() -> None:
             if proc is None or proc.poll() is not None:
                 return
@@ -85,8 +90,11 @@ class CodexCliClient:
             proc.wait(timeout=10)
         try:
             proc = subprocess.Popen(args, cwd=str(project), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                                    start_new_session=True)
             assert proc.stdin is not None and proc.stdout is not None
+            if on_process and proc.pid:
+                on_process(proc.pid)
             proc.stdin.write(prompt)
             proc.stdin.close()
             def read_output() -> None:
@@ -99,18 +107,36 @@ class CodexCliClient:
                     except json.JSONDecodeError:
                         event = {"type": "output", "text": line}
                     events.append(event)
+                    activity["at"] = time.monotonic()
                     if on_event:
                         on_event(event)
             reader = threading.Thread(target=read_output, daemon=True)
             reader.start()
             started = time.monotonic()
+            activity["at"] = started
+            idle_limit = self.timeout if idle_timeout is None else idle_timeout
+            total_limit = self.timeout if max_timeout is None else max_timeout
+            paused_at = None
             while proc.poll() is None:
                 if cancel and cancel():
                     stop_process()
                     raise CodexCliError("Codex 检查已取消")
-                if time.monotonic() - started > self.timeout:
+                now = time.monotonic()
+                if paused and paused():
+                    paused_at = paused_at or now
+                    time.sleep(0.2)
+                    continue
+                if paused_at is not None:
+                    held = now - paused_at
+                    activity["at"] += held
+                    started += held
+                    paused_at = None
+                if now - activity["at"] > idle_limit:
                     stop_process()
                     raise CodexCliError("Codex 检查超时")
+                if now - started > total_limit:
+                    stop_process()
+                    raise CodexCliError("Codex 检查超过总时长")
                 time.sleep(0.05)
             reader.join(timeout=2)
             code = proc.wait(timeout=10)
@@ -122,7 +148,9 @@ class CodexCliClient:
                     for e in events[-5:]
                 ).strip()
                 suffix = f"：{detail[-1200:]}" if detail else ""
-                raise CodexCliError(f"Codex 进程失败，退出码 {code}{suffix}")
+                error = CodexCliError(f"Codex 进程失败，退出码 {code}{suffix}")
+                error.events = events
+                raise error
             if not messages:
                 raise CodexCliError("Codex 未返回审查结果")
             return CodexCliResult(events, messages, code, proc.pid)

@@ -15,7 +15,7 @@ def _store():
     return SqliteDB()
 
 def _save(task: dict[str, Any]) -> None:
-    data = {"status": task.get("status", "queued"), "input_text": task.get("input_text", ""), "events_json": json.dumps(task.get("events", []), ensure_ascii=False), "result_json": json.dumps(task.get("result") or {}, ensure_ascii=False), "error": task.get("error", ""), "updated_at": time.strftime("%Y-%m-%d %H:%M:%S")}
+    data = {"status": task.get("status", "queued"), "input_text": task.get("input_text", ""), "events_json": json.dumps(task.get("events", []), ensure_ascii=False), "result_json": json.dumps(task.get("result") or {}, ensure_ascii=False), "error": task.get("error", ""), "codex_session_id": task.get("codex_session_id", ""), "chat_json": json.dumps(task.get("chat") or [], ensure_ascii=False), "log_path": task.get("log_path", ""), "chat_running": 1 if task.get("chat_running") else 0, "pause_requested": 1 if task.get("pause_requested") else 0, "updated_at": time.strftime("%Y-%m-%d %H:%M:%S")}
     with _store() as db:
         if db.get("package_error_analyses", "id", task["id"]):
             db.update("package_error_analyses", data, "id=?", (task["id"],))
@@ -27,6 +27,9 @@ def _load(task_id: str) -> dict[str, Any]:
     if not row: raise KeyError(task_id)
     row["events"] = json.loads(row.pop("events_json") or "[]")
     row["result"] = json.loads(row.pop("result_json") or "{}")
+    row["chat"] = json.loads(row.pop("chat_json", None) or "[]")
+    row["chat_running"] = bool(row.get("chat_running"))
+    row["pause_requested"] = bool(row.get("pause_requested"))
     row["input"] = json.loads(row.get("input_text") or "{}") if str(row.get("input_text", "")).startswith("{") else row.get("input_text")
     return row
 
@@ -83,17 +86,21 @@ def parse_input(text: str) -> dict[str, Any]:
         # end-of-line anchor does not require the end of the whole report.
         m = re.search(rf'{label}\s*[:=]\s*(?:"([^"\r\n]+)"|([^\r\n]+?)(?=\s+[A-Za-z][\w ]*\s*[:=]|\s*$))', text, re.I | re.M)
         if m: result[field] = (m.group(1) or m.group(2)).strip()
+    if result.get("target_ip") and not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", result["target_ip"]):
+        result.pop("target_ip")
+    if result.get("worktree_path") and not re.search(r"[/\\]", result["worktree_path"]):
+        result.pop("worktree_path")
     for key in ("version", "bundle", "Version", "BundleVersion"):
         m = re.search(rf"(?:{key})\s*[:=]\s*([\w.\-]+)", text, re.I)
         if m: result["bundle" if key.lower().startswith("bundle") else "version"] = m.group(1)
-    report = re.search(r"报告\s*[:：]\s*(?P<platform>Android|iOS)\s+(?P<stream>\w+)\s+(?P<bundle>\d+(?:\.\d+)+)(?:\s+(?P<branch>[^\s\r\n]+))?", text, re.I)
+    report = re.search(r"报告(?:信息)?\s*[:：]\s*(?P<platform>[A-Za-z][\w-]*)\s+(?P<stream>\w+)\s+(?P<bundle>\d+(?:\.\d+)+)(?:\s+(?P<branch>[^\s\r\n]+))?", text, re.I)
     if report:
-        result.setdefault("platform", report.group("platform"))
+        result["platform"] = report.group("platform")
         # The title is: platform / release stream / bundle / branch.
         # ``Master`` is the release stream; the path branch follows the bundle.
         if report.group("branch"):
-            result.setdefault("branch", report.group("branch"))
-        result.setdefault("bundle", report.group("bundle"))
+            result["branch"] = report.group("branch")
+        result["bundle"] = report.group("bundle")
     m = re.search(r"(?:Build|构建号)\s*[:#]?\s*(\d+)", text, re.I)
     if m: result["build_number"] = m.group(1)
     m = re.search(r"(?:平台|platform)\s*[:=]\s*([\w-]+)", text, re.I)
@@ -144,6 +151,7 @@ def _find_mounted_log(info: dict[str, Any]) -> tuple[Path | None, str]:
 
 def _analyse_log(log: str, info: dict[str, Any]) -> dict[str, Any]:
     lines = log.splitlines()
+    warnings = [line.strip() for line in lines if re.search(r"\bwarning\s+CS\d+", line, re.I)]
     joined = "\n".join(lines)
     # Unity's outer BuildStep and the inner compiler failure are often
     # reported separately; retain both so the result distinguishes the step
@@ -192,7 +200,7 @@ def _analyse_log(log: str, info: dict[str, Any]) -> dict[str, Any]:
         if scoped_hits:
             hits = scoped_hits
     if not hits:
-        return {**result_base, "failure_reason": "日志中未找到可确认的底层失败信号", "failed_step": build_step or "未识别", "cause_category": "未识别", "evidence": lines[-20:], "key_logs": lines[-20:], "requires_project": False, "repair_suggestion": "补充完整 Unity 构建日志，尤其是失败 BuildStep 前后的异常和错误行。"}
+        return {**result_base, "failure_reason": "日志中未找到可确认的底层失败信号", "failed_step": build_step or "未识别", "cause_category": "未识别", "warnings": warnings[:50], "evidence": lines[-20:], "key_logs": lines[-20:], "requires_project": False, "repair_suggestion": "补充完整 Unity 构建日志，尤其是失败 BuildStep 前后的异常和错误行。"}
     index, step, line = hits[0]
     evidence = [x.strip() for x in lines[max(0, index-3): min(len(lines), index+17)] if x.strip()][:20]
     root_cause = line
@@ -207,25 +215,127 @@ def _analyse_log(log: str, info: dict[str, Any]) -> dict[str, Any]:
         "签名": "检查 keystore 路径、别名、密码配置及签名工具版本。",
         "Xcode": "检查 Xcode 工程生成结果、证书/Provisioning Profile 和 xcodebuild 首个错误。",
     }
-    return {**result_base, "failed_step": result_base["build_step"], "cause_category": step, "failure_reason": root_cause, "direct_cause": root_cause, "evidence": evidence, "key_logs": evidence, "requires_project": step in {"SDK模块", "C#编译"}, "repair_suggestion": suggestions.get(step, "围绕该 BuildStep 的首个 error/exception 检查输入、环境和前置步骤。")}
+    return {**result_base, "failed_step": result_base["build_step"], "cause_category": step, "failure_reason": root_cause, "direct_cause": root_cause, "warnings": warnings[:50], "evidence": evidence, "key_logs": evidence, "requires_project": step in {"SDK模块", "C#编译"}, "repair_suggestion": suggestions.get(step, "围绕该 BuildStep 的首个 error/exception 检查输入、环境和前置步骤。")}
 
-def _codex_summary(result: dict[str, Any], info: dict[str, Any]) -> dict[str, str]:
-    """Optionally turn deterministic facts into readable Chinese; facts remain authoritative."""
-    if os.environ.get("BUILD_PACKAGE_FAIL_CODEX", "").lower() not in {"1", "true", "yes", "on"}:
-        return {}
+def _analysis_skill_text() -> str:
+    path = Path(__file__).resolve().parents[2] / "skills" / "package-log-analysis" / "SKILL.md"
     try:
-        from integrations.codex_cli.client import CodexCliClient
-        prompt = json.dumps({"task": "解释 Unity 打包失败", "facts": {"step": result.get("failed_step"), "reason": result.get("failure_reason"), "evidence": result.get("evidence", [])}}, ensure_ascii=False)
-        response = CodexCliClient(timeout=120).execute(
-            "只根据以下 JSON 事实输出 JSON，字段 failure_reason 和 repair_suggestion；不要新增文件、错误码、渠道或证据：\n" + prompt,
-            cwd=Path.cwd(),
-        ).text
+        skill = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise _AnalysisFailure(f"打包日志分析技能不可读：{type(exc).__name__}") from exc
+    if not skill.strip():
+        raise _AnalysisFailure("打包日志分析技能为空")
+    return skill
+
+
+def _thread_id(events) -> str:
+    for event in events or []:
+        if event.get("type") == "thread.started" and event.get("thread_id"):
+            return str(event["thread_id"])
+    return ""
+
+
+def _analysis_progress_event(task: dict[str, Any], event: dict[str, Any]) -> None:
+    event_type = str(event.get("type") or "")
+    item = event.get("item") if isinstance(event.get("item"), dict) else {}
+    item_type = str(item.get("type") or "")
+    text = str(item.get("text") or item.get("command") or item.get("name") or "").strip()
+    if event_type == "thread.started":
+        message = "Codex 已开始处理"
+    elif event_type == "turn.started":
+        message = "Codex 正在分析问题"
+    elif item_type == "mcp_tool_call" and text:
+        message = f"Codex 调用客户端工具：{text}"
+    elif item_type == "command_execution" and text:
+        message = f"Codex 执行命令：{text}"
+    elif item_type == "agent_message" and event_type == "item.completed" and text:
+        message = f"Codex 关键结论：{text}"
+    elif event_type == "turn.completed":
+        message = "Codex 已完成本轮处理"
+    elif event_type == "turn.failed":
+        message = "Codex 本轮处理失败"
+    else:
+        return
+    if task.get("events") and task["events"][-1].get("message") == message[:500]:
+        return
+    task["events"].append({"time": time.strftime("%H:%M:%S"), "message": message[:500], "status": "running"})
+    task["updated_at"] = time.time()
+    _save(task)
+
+
+def _task_paused(task: dict[str, Any]) -> bool:
+    current = _load(task["id"])
+    return bool(current.get("pause_requested"))
+
+
+def _codex_summary(log: str, info: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
+    """Cache the build log locally and send its path with the analysis skill to Codex CLI."""
+    skill = _analysis_skill_text()
+    log_path = _cache_analysis_log(log)
+    task["log_path"] = str(log_path)
+    _save(task)
+    from integrations.codex_cli.client import CodexCliClient, CodexCliError
+    payload = {
+        "input": {key: value for key, value in info.items() if key != "raw"},
+        "log_path": str(log_path),
+    }
+    prompt = skill + "\n\n# 本次分析材料\n\n" + json.dumps(payload, ensure_ascii=False)
+    logger.info("package_analysis.codex.begin log_chars=%s prompt_chars=%s", len(log), len(prompt))
+    try:
+        result_obj = CodexCliClient(timeout=180).execute(
+            prompt,
+            cwd=log_path.parent,
+            on_event=lambda event: _analysis_progress_event(task, event),
+            idle_timeout=180,
+            max_timeout=1800,
+            paused=lambda: _task_paused(task),
+        )
+        task["codex_session_id"] = _thread_id(getattr(result_obj, "events", [])) or task.get("codex_session_id", "")
+        response = result_obj.text
         match = re.search(r"\{.*\}", response, re.S)
         data = json.loads(match.group(0)) if match else {}
-        return {k: str(data[k]) for k in ("failure_reason", "repair_suggestion") if data.get(k)}
+        if not isinstance(data, dict):
+            raise _AnalysisFailure("Codex 返回的结果不是 JSON 对象")
+        result: dict[str, Any] = {}
+        for key in ("failed_step", "root_cause", "suggestion"):
+            value = data.get(key)
+            if isinstance(value, str) and value.strip():
+                result[key] = value.strip()
+        evidence = data.get("evidence")
+        if isinstance(evidence, list):
+            result["evidence"] = [item.strip() for item in evidence if isinstance(item, str) and item.strip()]
+        return result
+    except _AnalysisFailure:
+        raise
     except Exception as exc:
-        logger.warning("package_analysis.codex.failed: %s", exc)
-        return {}
+        if isinstance(exc, CodexCliError):
+            task["codex_session_id"] = _thread_id(getattr(exc, "events", [])) or task.get("codex_session_id", "")
+            _save(task)
+            message = str(exc)
+            known = {"找不到 Codex CLI，请安装 codex 并加入 PATH", "Codex 检查已取消", "Codex 检查超时", "Codex 检查超过总时长", "Codex 未返回审查结果"}
+            if message in known:
+                reason = message
+            else:
+                reason = message if message.startswith("Codex 进程失败，退出码") else "Codex CLI 启动或执行失败，请检查 CLI 运行日志"
+        elif isinstance(exc, json.JSONDecodeError):
+            reason = "Codex 返回了无效 JSON"
+        else:
+            reason = f"日志分析执行异常（{type(exc).__name__}）"
+        logger.warning("package_analysis.codex.failed error_type=%s detail=%s", type(exc).__name__, reason)
+        raise _AnalysisFailure(f"Codex CLI 分析打包日志失败：{reason}") from exc
+
+
+def _cache_analysis_log(log: str) -> Path:
+    from core.settings import get_user_root
+    base = Path(os.environ.get("WORKBENCH_OUTPUT_DIR") or get_user_root() / "data")
+    directory = base / "package-error-analysis"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"analysis_{int(time.time() * 1000)}.unity.log"
+    try:
+        path.write_text(log, encoding="utf-8")
+    except OSError as exc:
+        raise _AnalysisFailure(f"本地分析日志写入失败：{type(exc).__name__}") from exc
+    return path
 
 class AnalysisState(TypedDict, total=False):
     task: dict[str, Any]
@@ -246,7 +356,7 @@ def _parse_node(state: AnalysisState) -> dict[str, Any]:
     except Exception as exc:
         _event(task, f"Jenkins 参数读取失败，继续使用已有输入：{exc}", "warning")
     task["input"] = {k: v for k, v in info.items() if k != "raw"}
-    task["input_text"] = json.dumps(task["input"], ensure_ascii=False)
+    task["result"] = {**(task.get("result") or {}), "parsed_input": task["input"]}
     _event(task, "输入解析完成", data={k: v for k, v in info.items() if k != "raw"})
     return {"info": info}
 
@@ -276,6 +386,21 @@ def _archive_node(state: AnalysisState) -> dict[str, Any]:
 
 class _AnalysisFailure(RuntimeError):
     """Controlled diagnostic safe to persist and display to the user."""
+
+
+def _machine_control_config() -> dict[str, str]:
+    control_root = Path(__file__).resolve().parents[4] / "Tools" / "machine-control"
+    mcp_python = control_root / ".venv" / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
+    center = os.environ.get("MACHINE_CONTROL_SERVER_URL", f"http://127.0.0.1:{os.environ.get('MACHINE_CONTROL_PORT', '18765')}").rstrip("/")
+    token = os.environ.get("MACHINE_CONTROL_TOKEN", "dev-token")
+    quote = lambda value: json.dumps(str(value), ensure_ascii=False)
+    args = ["-m", "control_mcp.server", "--server", center, "--token", token]
+    return {
+        "mcp_servers.machine_control.default_tools_approval_mode": quote("approve"),
+        "mcp_servers.machine_control.command": quote(mcp_python if mcp_python.is_file() else sys.executable),
+        "mcp_servers.machine_control.args": "[" + ", ".join(quote(item) for item in args) + "]",
+        "mcp_servers.machine_control.env.PYTHONPATH": quote(str(control_root / "server") + os.pathsep + str(control_root / "shared")),
+    }
 
 
 def _worker_node(state: AnalysisState) -> dict[str, Any]:
@@ -362,19 +487,28 @@ def _worker_node(state: AnalysisState) -> dict[str, Any]:
 
 
 def _analysis_node(state: AnalysisState) -> dict[str, Any]:
-    result = _analyse_log(state["log_text"], state["info"])
-    summary = _codex_summary(result, state["info"])
-    if summary.get("repair_suggestion"):
-        result["repair_suggestion"] = summary["repair_suggestion"]
-    result.setdefault("machine_ip", state["info"].get("target_ip", ""))
-    enabled = os.environ.get("BUILD_PACKAGE_FAIL_CODEX", "").lower() in {"1", "true", "yes", "on"}
-    _event(state["task"], "模型建议：已生成" if summary.get("repair_suggestion") else ("模型建议：未生成，保留规则分析结果" if enabled else "模型建议：未启用，已跳过"))
+    summary = _codex_summary(state["log_text"] or "", state["info"], state["task"])
+    result = {
+        "machine_ip": state["info"].get("target_ip", ""),
+        "worktree_path": state["info"].get("worktree_path", ""),
+        "failed_step": summary.get("failed_step") or "未识别",
+        "root_cause": summary.get("root_cause") or "AI 未返回根因",
+        "evidence": summary.get("evidence") or [],
+        "repair_suggestion": summary.get("suggestion") or "请根据失败 BuildStep 的根因检查对应构建模块。",
+    }
+    result["direct_cause"] = result["root_cause"]
+    result["failure_reason"] = result["root_cause"]
+    result["key_evidence"] = result["evidence"]
+    _event(state["task"], "AI 日志分析：已生成")
     return {"result": result}
 
 
 def _result_node(state: AnalysisState) -> dict[str, Any]:
     task = state["task"]
+    parsed_input = (task.get("result") or {}).get("parsed_input")
     task["result"] = state["result"]
+    if parsed_input:
+        task["result"]["parsed_input"] = parsed_input
     _event(task, "失败 step 与核心证据分析完成", "completed")
     return {}
 
@@ -463,15 +597,92 @@ def get_task(task_id: str) -> dict[str, Any]:
 def list_tasks(limit: int = 50) -> list[dict[str, Any]]:
     """Return recent analysis tasks for the dashboard list view."""
     with _store() as db:
-        rows = db.query(
-            "SELECT id, status, input_text, result_json, error, updated_at "
-            "FROM package_error_analyses ORDER BY updated_at DESC LIMIT ?",
-            (max(1, min(int(limit), 200)),),
-        )
+        rows = db.query("package_error_analyses", order="updated_at DESC", limit=max(1, min(int(limit), 200)))
     tasks = []
     for row in rows:
         item = dict(row)
+        item.pop("events_json", None)
         item["result"] = json.loads(item.pop("result_json") or "{}")
-        item["input"] = item.pop("input_text", "")
+        item["input"] = item.get("input_text", "")
+        item["createdAt"] = item.get("created_at") or item.get("updated_at") or ""
         tasks.append(item)
     return tasks
+
+
+def ask_task(task_id: str, message: str) -> dict[str, Any]:
+    """Continue the Codex session created by this analysis task."""
+    text = message.strip()
+    if not text:
+        raise ValueError("请输入要继续分析的问题")
+    task = _load(task_id)
+    if task.get("status") not in {"completed", "failed"}:
+        raise _AnalysisFailure("分析还在进行，结束后可以基于这次会话继续提问")
+    session_id = task.get("codex_session_id") or ""
+    log_path = task.get("log_path") or ""
+    if not session_id or not log_path:
+        raise _AnalysisFailure("这次分析没有可继续的 Codex 会话或本地日志")
+    if task.get("chat_running"):
+        raise _AnalysisFailure("上一个追问还在执行，请等待回复完成")
+    from integrations.codex_cli.client import CodexCliClient, CodexCliError
+    chat = list(task.get("chat") or [])
+    chat.append({"role": "user", "text": text, "time": time.strftime("%H:%M:%S")})
+    task["chat"] = chat
+    task["chat_running"] = True
+    _save(task)
+    instruction = (
+        "如果需要查看或操作其它客户端，不要直接连接目标机器。"
+        "使用已连接的 machine_control MCP 调用 list_workers，按目标 IP 匹配 meta.local_ips 且 status 为 online 的唯一客户端。"
+        "没有匹配的在线客户端时说明未连接，不要编造执行结果。"
+        "已连接时调用 submit_shell_task_and_wait，把命令发给该客户端执行，并依据返回结果回答。\n\n"
+    )
+    try:
+        result = CodexCliClient(timeout=300).execute(
+            instruction + text,
+            cwd=Path(log_path).parent,
+            session_id=session_id,
+            pin_resume_cwd=True,
+            config_overrides=_machine_control_config(),
+            on_event=lambda event: _analysis_progress_event(task, event),
+            idle_timeout=180,
+            max_timeout=1800,
+            paused=lambda: _task_paused(task),
+        )
+    except CodexCliError as exc:
+        task["chat_running"] = False
+        _save(task)
+        raise _AnalysisFailure(f"继续分析失败：{exc}") from exc
+    task["codex_session_id"] = _thread_id(result.events) or session_id
+    chat.append({"role": "assistant", "text": result.text, "time": time.strftime("%H:%M:%S")})
+    task["chat"] = chat
+    task["chat_running"] = False
+    _save(task)
+    return task
+
+
+def set_pause(task_id: str, paused: bool) -> dict[str, Any]:
+    task = _load(task_id)
+    active = task.get("status") not in {"completed", "failed"} or task.get("chat_running")
+    if not active:
+        raise _AnalysisFailure("当前没有正在执行的分析")
+    task["pause_requested"] = paused
+    _save(task)
+    return _load(task_id)
+
+
+def delete_task(task_id: str) -> dict[str, Any]:
+    task = _load(task_id)
+    if task.get("status") not in {"completed", "failed"} or task.get("chat_running") or task.get("pause_requested"):
+        raise _AnalysisFailure("任务正在执行或已暂停，结束后再删除")
+    session_id = str(task.get("codex_session_id") or "")
+    if session_id:
+        session_root = Path.home() / ".codex" / "sessions"
+        if session_root.is_dir():
+            for path in session_root.rglob("*"):
+                if path.is_file() and session_id in path.name:
+                    path.unlink(missing_ok=True)
+    log_path = Path(task.get("log_path") or "")
+    if log_path.is_file() and log_path.parent.name == "package-error-analysis":
+        log_path.unlink(missing_ok=True)
+    with _store() as db:
+        db.delete("package_error_analyses", "id=?", (task_id,))
+    return {"id": task_id, "deleted": True}

@@ -37,11 +37,13 @@ export async function mount() {
   scope = createPageScope();
   const pageScope = scope;
   const q = s => document.querySelector(s);
-  const input=q("#analysis-input"), log=q("#analysis-log"), title=q("#analysis-detail-title"), status=q("#analysis-detail-status"), state=q("#analysis-output-state"), msg=q("#analysis-message"), pct=q("#progress-percent"), caption=q("#progress-caption"), run=q("#run-analysis");
+  const input=q("#analysis-input"), log=q("#analysis-log"), title=q("#analysis-detail-title"), status=q("#analysis-detail-status"), state=q("#analysis-output-state"), msg=q("#analysis-message"), pct=q("#progress-percent"), caption=q("#progress-caption"), run=q("#run-analysis"), pause=q("#pause-analysis");
+  const parsed = q("#analysis-parsed");
   const resultPanel = q("#analysis-result"), disclosure = q("#analysis-evidence");
   const evidenceLog = q("#analysis-evidence-log");
   const logDisclosure = q("#analysis-log-disclosure");
   const flowDisclosure = q("#analysis-flow-disclosure");
+  const chatLog = q("#analysis-chat-log"), chatInput = q("#analysis-chat-input"), chatSend = q("#analysis-chat-send"), chatMsg = q("#analysis-chat-message");
   let displayedTaskId, displayedTerminal;
   logDisclosure.ontoggle = () => {
     if (logDisclosure.open) log.scrollTop = log.scrollHeight;
@@ -103,25 +105,67 @@ export async function mount() {
     renderProgress(task);
     renderResult(task?.result);
     const terminal = ["completed", "failed"].includes(task?.status);
+    const active = task && (!terminal || task.chat_running);
+    pause.hidden = !active;
+    pause.textContent = task?.pause_requested ? "继续分析" : "暂停分析";
+    pause.disabled = false;
     if (displayedTaskId !== task?.id || displayedTerminal !== terminal) {
-      logDisclosure.open = flowDisclosure.open = !terminal;
+      const open = !terminal;
+      for (const item of document.querySelectorAll(".analysis-detail details")) item.open = open;
       displayedTaskId = task?.id;
       displayedTerminal = terminal;
     }
-    if (!task) { title.textContent="新建报错分析任务"; status.textContent="待提交"; state.textContent="等待输入"; log.textContent="提交后将显示日志定位、失败阶段和分析结果。"; return; }
+    if (!task) { title.textContent="新建报错分析任务"; status.textContent="待提交"; state.textContent="等待输入"; log.textContent="提交后将显示日志定位、失败阶段和分析结果。"; chatSend.disabled = true; chatInput.disabled = true; chatLog.replaceChildren(); return; }
     title.textContent=`报错分析任务 ${task.id}`; status.textContent=task.status; status.classList.toggle("done", task.status === "completed");
-    input.value=task.input_text || input.value || "";
+    const storedInput = task.input_text || "";
+    let storedParsed = null;
+    if (storedInput.trim().startsWith("{")) { try { storedParsed = JSON.parse(storedInput); } catch { storedParsed = null; } }
+    const parsedInput = task.result?.parsed_input || (storedParsed && typeof storedParsed === "object" ? storedParsed : null);
+    if (!storedInput.trim().startsWith("{")) input.value = storedInput || input.value || "";
+    input.readOnly = terminal;
+    run.hidden = terminal;
+    parsed.hidden = !parsedInput;
+    parsed.replaceChildren(...Object.entries(parsedInput || {}).map(([key, value]) => {
+      const row = document.createElement("div");
+      const name = document.createElement("dt");
+      name.textContent = key;
+      const content = document.createElement("dd");
+      content.textContent = value ?? "";
+      row.append(name, content);
+      return row;
+    }));
     const events = (task.events || []).map(event => `[${event.time}] ${event.message}`).join("\n");
     const output = [events, task.error].filter(Boolean).join("\n\n");
     if (log.textContent !== output) log.textContent = output;
     log.dataset.taskId = task.id;
     if (follow) log.scrollTop = log.scrollHeight;
     state.textContent=task.status === "completed" ? "分析完成" : task.status === "failed" ? "分析失败" : "分析中…";
+    const ready = ["completed", "failed"].includes(task.status) && task.codex_session_id && task.log_path;
+    const chatRunning = Boolean(task.chat_running);
+    chatSend.disabled = !ready || chatRunning || chatSend.dataset.busy === "1";
+    chatInput.disabled = !ready || chatRunning;
+    chatInput.readOnly = chatRunning;
+    if (chatRunning) chatMsg.textContent = "正在根据这次分析继续回答…";
+    const progress = (task.events || []).filter(event => (event.message || "").startsWith("Codex ")).slice(-8);
+    const entries = [...(task.chat || [])];
+    if (chatRunning && progress.length) entries.push({role:"assistant", text: progress.map(event => event.message).join("\n")});
+    chatLog.replaceChildren(...entries.map(item => {
+      const row = document.createElement("div");
+      row.className = `analysis-chat-item ${item.role === "user" ? "user" : "assistant"}`;
+      const who = document.createElement("strong");
+      who.textContent = item.role === "user" ? "我" : "分析助手";
+      const body = document.createElement("p");
+      body.textContent = item.text || "";
+      row.append(who, body);
+      return row;
+    }));
   };
   const read = async id => {
     const r=await pageScope.fetch(`/api/package-error-analysis/tasks/${encodeURIComponent(id)}`), d=await r.json();
     if(!r.ok||!d.ok) throw new Error(d.error||"无法读取分析任务");
-    render(d.task); return d.task;
+    const snapshot = JSON.stringify({status:d.task.status, error:d.task.error, events:d.task.events, result:d.task.result, chat:d.task.chat, chat_running:d.task.chat_running, pause_requested:d.task.pause_requested});
+    if (snapshot !== read.snapshot) { read.snapshot = snapshot; render(d.task); }
+    return d.task;
   };
   const poll = id => {
     if (polling) return;
@@ -149,7 +193,55 @@ export async function mount() {
     } catch(e){msg.textContent=e.message;state.textContent="分析失败";}
     finally { busy=false; if (!polling) run.disabled=false; }
   };
-  try { if (!window.__analysisTaskId) render(null); else { const task=await read(window.__analysisTaskId); if (!["completed", "failed"].includes(task.status)) poll(task.id); } }
+  chatSend.onclick = async () => {
+    const text = chatInput.value.trim();
+    if (!text || !window.__analysisTaskId) { chatMsg.textContent = text ? "请先完成一次分析" : "请输入问题"; return; }
+    const row = document.createElement("div");
+    row.className = "analysis-chat-item user";
+    const who = document.createElement("strong");
+    who.textContent = "我";
+    const body = document.createElement("p");
+    body.textContent = text;
+    row.append(who, body);
+    chatLog.append(row);
+    chatLog.scrollTop = chatLog.scrollHeight;
+    chatInput.value = "";
+    chatInput.disabled = true;
+    chatInput.readOnly = true;
+    chatSend.dataset.busy = "1"; chatSend.disabled = true; chatMsg.textContent = "正在根据这次分析继续回答…";
+    const timer = pageScope.setInterval(() => { read(window.__analysisTaskId).catch(() => {}); }, 800);
+    try {
+      const r = await pageScope.fetch("/api/package-error-analysis/chat", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({task_id: window.__analysisTaskId, message: text})});
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || "继续分析失败");
+      chatMsg.textContent = ""; render(d.task);
+    } catch (e) { chatMsg.textContent = e.message; }
+    finally {
+      window.clearInterval(timer);
+      delete chatSend.dataset.busy;
+      chatSend.disabled = !(window.__analysisTaskId && chatInput && !chatInput.disabled);
+    }
+  };
+  pause.onclick = async () => {
+    if (!window.__analysisTaskId) return;
+    pause.disabled = true;
+    try {
+      const paused = pause.textContent === "暂停分析";
+      const r = await pageScope.fetch("/api/package-error-analysis/pause", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({task_id: window.__analysisTaskId, paused})});
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || "更新暂停状态失败");
+      render(d.task);
+    } catch (e) { msg.textContent = e.message; pause.disabled = false; }
+  };
+  const watchChat = id => {
+    const timer = pageScope.setInterval(async () => {
+      try {
+        const current = await read(id);
+        if (!current.chat_running) window.clearInterval(timer);
+      } catch (e) { window.clearInterval(timer); chatMsg.textContent = e.message; }
+    }, 800);
+  };
+  try { if (!window.__analysisTaskId) render(null); else { const task=await read(window.__analysisTaskId); if (!["completed", "failed"].includes(task.status)) poll(task.id); else if (task.chat_running) watchChat(task.id); } }
   catch(e){msg.textContent=e.message;state.textContent="读取失败";}
 }
 export function unmount() { if (scope) scope.dispose(); scope = undefined; }

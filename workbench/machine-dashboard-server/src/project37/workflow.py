@@ -57,14 +57,14 @@ def _can_resume_error(error, events):
 def get_task(user_id, task_id):
     recover_interrupted()
     with closing(connect()) as db:
-        row = db.execute('SELECT id,status,events_json,error,conflicts_json,push_state,completed_head FROM project37_tasks WHERE user_id=? AND id=?', (user_id, task_id)).fetchone()
+        row = db.execute('SELECT id,status,events_json,error,conflicts_json,push_state,completed_head FROM project37_tasks WHERE id=?', (task_id,)).fetchone()
     if not row: raise ValueError('任务不存在')
     events=json.loads(row['events_json'])
     return dict(id=row['id'], status=row['status'], events=events, error=row['error'], conflicts=json.loads(row['conflicts_json']), push_state=row['push_state'], can_resume=row['status']=='paused' or (row['status']=='failed' and _can_resume_error(row['error'],events)), can_push=bool(row['completed_head']) and row['status']=='completed' and row['push_state']!='pushed')
 
 def latest(user_id):
     with closing(connect()) as db:
-        row = db.execute('SELECT id FROM project37_tasks WHERE user_id=? ORDER BY rowid DESC LIMIT 1', (user_id,)).fetchone()
+        row = db.execute('SELECT id FROM project37_tasks ORDER BY rowid DESC LIMIT 1').fetchone()
     return get_task(user_id, row[0]) if row else None
 
 def update(task_id, status, events, error=''):
@@ -299,7 +299,7 @@ def resume_task(user_id, task_id):
     with closing(connect()) as db:
         with db:
             db.execute('BEGIN IMMEDIATE')
-            row=db.execute('SELECT * FROM project37_tasks WHERE id=? AND user_id=?',(task_id,user_id)).fetchone()
+            row=db.execute('SELECT * FROM project37_tasks WHERE id=?',(task_id)).fetchone()
             if not row: raise ValueError('任务不存在')
             legacy = row['status']=='failed' and _can_resume_error(row['error'],json.loads(row['events_json']))
             timeout_resume = legacy and not row['error'].startswith('合并失败')
@@ -340,7 +340,7 @@ def push_task(user_id, task_id):
     with closing(connect()) as db:
         with db:
             db.execute('BEGIN IMMEDIATE')
-            row=db.execute('SELECT * FROM project37_tasks WHERE id=? AND user_id=?',(task_id,user_id)).fetchone()
+            row=db.execute('SELECT * FROM project37_tasks WHERE id=?',(task_id)).fetchone()
             if not row: raise ValueError('任务不存在')
             if row['status'] != 'completed' or not row['completed_head'] or row['push_state']=='pushed': raise RuntimeError('只有成功且尚未推送的任务可以推送')
             if db.execute("SELECT 1 FROM project37_tasks WHERE id<>? AND status IN ('queued','running','paused','pushing')",(task_id,)).fetchone(): raise RuntimeError('已有其他维护任务正在执行或等待处理')

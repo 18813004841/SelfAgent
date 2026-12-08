@@ -88,12 +88,16 @@ class AnalysisGraphTests(unittest.TestCase):
         def request(url, *args, **kwargs):
             calls.append(url)
             return responses[len(calls) - 1]
+        def execute(prompt, *args, **kwargs):
+            if "# 本次分析材料" in prompt:
+                return SimpleNamespace(text='{"failed_step":"CompileBuildStep","root_cause":"error CS1234: test","evidence":["error CS1234: test"],"suggestion":"修复该编译错误后重新打包"}')
+            return SimpleNamespace(text='{"ok": true, "task_id": "task_test"}')
         with patch.object(pipeline, "_load", return_value=task), patch.object(pipeline, "_save"), \
              patch.object(pipeline, "resolve_jenkins", return_value={}), \
              patch.object(pipeline, "_find_mounted_log", return_value=(path, "mounted:test")), \
              patch.object(pipeline, "_json_request", side_effect=request), \
-             patch("integrations.codex_cli.CodexCliClient.execute", return_value=SimpleNamespace(text='{"ok": true, "task_id": "task_test"}')), \
-             patch.dict(os.environ, {"MACHINE_CONTROL_CENTER": "http://center", "BUILD_PACKAGE_FAIL_CODEX": "0"}):
+             patch("integrations.codex_cli.CodexCliClient.execute", side_effect=execute), \
+             patch.dict(os.environ, {"MACHINE_CONTROL_CENTER": "http://center"}):
             pipeline._run("test", "bundle: 1.2 target_ip: 10.0.0.1 worktree_path: /project")
         return task, calls
 
@@ -103,7 +107,9 @@ class AnalysisGraphTests(unittest.TestCase):
             path.write_text("SDK initialized\nerror CS1234: test", encoding="utf-8")
             task, calls = self.run_task(path)
         self.assertEqual(task["status"], "completed")
-        self.assertEqual(task["result"]["cause_category"], "C#编译")
+        self.assertEqual(task["result"]["failed_step"], "CompileBuildStep")
+        self.assertEqual(task["result"]["root_cause"], "error CS1234: test")
+        self.assertEqual(task["result"]["evidence"], ["error CS1234: test"])
         self.assertEqual(calls, [])
         messages = [event["message"] for event in task["events"]]
         for label in ("解析输入和补全参数", "读取归档日志", "分析日志", "保存分析结果"):
@@ -140,7 +146,7 @@ class AnalysisGraphTests(unittest.TestCase):
         ]
         task, _ = self.run_task(None, responses)
         self.assertEqual(task["status"], "failed")
-        self.assertFalse(task["result"])
+        self.assertNotIn("failed_step", task["result"])
 
     def test_parse_quoted_windows_worktree(self):
         info = pipeline.parse_input('target_ip: 10.0.0.1 worktree_path: "C:\\Build Jobs\\Game"')
@@ -157,6 +163,22 @@ WorkTreePath:/Users/kingsgroup/Projects/base/android/koa_android_mini_hybrid"""
         self.assertEqual(info["target_ip"], "10.0.27.169")
         self.assertEqual(info["worktree_path"], "/Users/kingsgroup/Projects/base/android/koa_android_mini_hybrid")
 
+    def test_parse_report_info_label(self):
+        info = pipeline.parse_input("报告信息: Android Master 25.4.22.207 patch/v25.4.0")
+        self.assertEqual(info["platform"], "Android")
+        self.assertEqual(info["branch"], "patch/v25.4.0")
+        self.assertEqual(info["bundle"], "25.4.22.207")
+
+    def test_parse_windows_report_and_ignore_resource_bundle_version(self):
+        info = pipeline.parse_input("""报告: StandaloneWindows64 Master 25.4.40.515 opt/pc_hybrid
+Jenkins IP:10.0.27.224
+WorkTreePath:E:/Projects/base/windows/pc_hybrid
+资源BundleVersion:25.4.40.515.12070931""")
+        self.assertEqual(info["platform"], "StandaloneWindows64")
+        self.assertEqual(info["bundle"], "25.4.40.515")
+        self.assertEqual(info["branch"], "opt/pc_hybrid")
+        self.assertEqual(info["target_ip"], "10.0.27.224")
+
     def test_no_failure_signal_is_not_diagnosed_as_sdk(self):
         result = pipeline._analyse_log("SDK initialized\nGradle started", {})
         self.assertEqual(result["failed_step"], "未识别")
@@ -170,6 +192,13 @@ WorkTreePath:/Users/kingsgroup/Projects/base/android/koa_android_mini_hybrid"""
         self.assertIn("error CS0246", result["failure_reason"])
         self.assertEqual(result["machine_ip"], "10.0.27.169")
         self.assertTrue(result["repair_suggestion"])
+
+    def test_warnings_are_not_failure_reason(self):
+        log = """Error Happened While Running Build Step 'UploadAssetBundleBuildStep' : failed\nwarning CS0108: hides inherited member\n"""
+        result = pipeline._analyse_log(log, {})
+        self.assertEqual(result["failed_step"], "UploadAssetBundleBuildStep")
+        self.assertTrue(any("warning CS0108" in item for item in result["warnings"]))
+        self.assertNotIn("warning CS0108", result["failure_reason"])
 
 
 if __name__ == "__main__":
