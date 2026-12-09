@@ -1336,6 +1336,10 @@ body:has(.workbench-home) #titlebar #title { display:none; }
   background: rgb(from var(--color-surface) r g b / 0.96);
 }
 .analysis-detail .analysis-left textarea { min-height: 72px; margin: 12px 0; }
+.analysis-report { margin: 12px 0; overflow: visible; white-space: pre-wrap; }
+.analysis-log-disclosure:not([open]) > :not(summary),
+.analysis-evidence-card details:not([open]) > :not(summary),
+.analysis-chat-disclosure:not([open]) > :not(summary) { display: none; }
 .analysis-detail .analysis-output-divider { margin: 18px 0 14px; }
 .analysis-detail .analysis-log,
 .analysis-evidence-card pre {
@@ -1356,7 +1360,7 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 }
 .analysis-result { margin-top: 16px; }
 .analysis-chat { margin-top: 18px; }
-.analysis-chat-log { display: grid; gap: 10px; max-height: 280px; overflow: auto; margin: 10px 0; }
+.analysis-chat-log { display: grid; gap: 10px; box-sizing: border-box; height: min(40vh, 22rem); margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-muted); }
 .analysis-chat-item { padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.04); }
 .analysis-chat-item.user { background: rgba(80,140,255,.12); }
 .analysis-chat-item p { margin: 4px 0 0; white-space: pre-wrap; }
@@ -1373,8 +1377,8 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .analysis-result-facts dd { margin: 0; }
 .analysis-evidence-card {
   margin: 14px 0;
-  border: 1px solid var(--color-primary);
-  border-radius: 10px;
+  border: 0;
+  background: transparent;
 }
 .analysis-evidence-card:has(details[hidden]) { display: none; }
 .analysis-evidence-card summary {
@@ -1395,7 +1399,7 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .analysis-evidence-card summary .evidence-collapse,
 .analysis-evidence-card details[open] .evidence-expand { display: none; }
 .analysis-evidence-card details[open] .evidence-collapse { display: inline; }
-.analysis-evidence-card pre { margin: 8px; }
+.analysis-evidence-card pre { margin: 0; }
 .analysis-progress .flow-node.skipped { opacity: .85; }
 .analysis-log-disclosure > summary {
   padding: 8px 12px;
@@ -1461,3 +1465,33 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .analysis-task-card { display:flex; align-items:center; gap:12px; }
 .analysis-task-open { display:flex; align-items:center; gap:14px; flex:1; min-width:0; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
 .analysis-task-delete { flex:none; border:1px solid #d38383; border-radius:8px; background:#fff0f0; color:#a13e3e; padding:6px 10px; cursor:pointer; }
+.analysis-fold { min-height: 36px; }
+.analysis-fold.is-collapsed .analysis-fold-body { display: none; }
+.analysis-fold-title { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 0; border: 0; background: transparent; color: inherit; font-weight: 700; cursor: pointer; }
+.analysis-fold-title::before { content: "▾"; color: #0f766e; }
+.analysis-fold.is-collapsed .analysis-fold-title::before { content: "▸"; }
+.analysis-log-disclosure, .analysis-evidence-card details, .analysis-chat-disclosure { position: relative; }
+.analysis-side-title { padding: 8px 12px; font-weight: 700; }
+.analysis-log-disclosure > .analysis-side-toggle,
+.analysis-evidence-card .analysis-side-toggle,
+.analysis-chat-disclosure > .analysis-side-toggle {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  display: block;
+  width: 12px;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #d4e7dc;
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: #f5faf7;
+  cursor: pointer;
+  list-style: none;
+}
+.analysis-side-toggle::-webkit-details-marker { display: none; }
+.analysis-side-toggle::before { content: ""; position: absolute; top: 50%; left: 4px; width: 2px; height: 28px; border-radius: 2px; background: #0f766e; transform: translateY(-50%); }
+.analysis-side-toggle::after { content: none; }

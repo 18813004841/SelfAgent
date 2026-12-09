@@ -107,9 +107,11 @@ class CodexCliClient:
                     except json.JSONDecodeError:
                         event = {"type": "output", "text": line}
                     events.append(event)
-                    activity["at"] = time.monotonic()
                     if on_event:
-                        on_event(event)
+                        if on_event(event):
+                            activity["at"] = time.monotonic()
+                    elif event.get("type") not in {"output"}:
+                        activity["at"] = time.monotonic()
             reader = threading.Thread(target=read_output, daemon=True)
             reader.start()
             started = time.monotonic()

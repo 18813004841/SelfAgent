@@ -235,7 +235,7 @@ def _thread_id(events) -> str:
     return ""
 
 
-def _analysis_progress_event(task: dict[str, Any], event: dict[str, Any]) -> None:
+def _analysis_progress_event(task: dict[str, Any], event: dict[str, Any]) -> bool:
     event_type = str(event.get("type") or "")
     item = event.get("item") if isinstance(event.get("item"), dict) else {}
     item_type = str(item.get("type") or "")
@@ -244,8 +244,12 @@ def _analysis_progress_event(task: dict[str, Any], event: dict[str, Any]) -> Non
         message = "Codex 已开始处理"
     elif event_type == "turn.started":
         message = "Codex 正在分析问题"
+    elif item_type == "mcp_tool_call" and event_type == "item.completed" and text:
+        message = f"Codex 客户端工具已返回：{text}"
     elif item_type == "mcp_tool_call" and text:
         message = f"Codex 调用客户端工具：{text}"
+    elif item_type == "command_execution" and event_type == "item.completed":
+        message = "Codex 命令已完成"
     elif item_type == "command_execution" and text:
         message = f"Codex 执行命令：{text}"
     elif item_type == "agent_message" and event_type == "item.completed" and text:
@@ -255,12 +259,13 @@ def _analysis_progress_event(task: dict[str, Any], event: dict[str, Any]) -> Non
     elif event_type == "turn.failed":
         message = "Codex 本轮处理失败"
     else:
-        return
+        return False
     if task.get("events") and task["events"][-1].get("message") == message[:500]:
-        return
+        return True
     task["events"].append({"time": time.strftime("%H:%M:%S"), "message": message[:500], "status": "running"})
     task["updated_at"] = time.time()
     _save(task)
+    return True
 
 
 def _task_paused(task: dict[str, Any]) -> bool:
@@ -661,9 +666,8 @@ def ask_task(task_id: str, message: str) -> dict[str, Any]:
 
 def set_pause(task_id: str, paused: bool) -> dict[str, Any]:
     task = _load(task_id)
-    active = task.get("status") not in {"completed", "failed"} or task.get("chat_running")
-    if not active:
-        raise _AnalysisFailure("当前没有正在执行的分析")
+    if not task.get("chat_running"):
+        raise _AnalysisFailure("当前没有正在执行的继续提问")
     task["pause_requested"] = paused
     _save(task)
     return _load(task_id)
@@ -671,8 +675,8 @@ def set_pause(task_id: str, paused: bool) -> dict[str, Any]:
 
 def delete_task(task_id: str) -> dict[str, Any]:
     task = _load(task_id)
-    if task.get("status") not in {"completed", "failed"} or task.get("chat_running") or task.get("pause_requested"):
-        raise _AnalysisFailure("任务正在执行或已暂停，结束后再删除")
+    if task.get("status") not in {"completed", "failed"}:
+        raise _AnalysisFailure("任务正在执行，结束后再删除")
     session_id = str(task.get("codex_session_id") or "")
     if session_id:
         session_root = Path.home() / ".codex" / "sessions"

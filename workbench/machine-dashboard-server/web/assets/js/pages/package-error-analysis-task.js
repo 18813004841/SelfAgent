@@ -39,25 +39,25 @@ export async function mount() {
   const q = s => document.querySelector(s);
   const input=q("#analysis-input"), log=q("#analysis-log"), title=q("#analysis-detail-title"), status=q("#analysis-detail-status"), state=q("#analysis-output-state"), msg=q("#analysis-message"), pct=q("#progress-percent"), caption=q("#progress-caption"), run=q("#run-analysis"), pause=q("#pause-analysis");
   const parsed = q("#analysis-parsed");
+  const report = q("#analysis-report");
   const resultPanel = q("#analysis-result"), disclosure = q("#analysis-evidence");
   const evidenceLog = q("#analysis-evidence-log");
   const logDisclosure = q("#analysis-log-disclosure");
   const flowDisclosure = q("#analysis-flow-disclosure");
   const chatLog = q("#analysis-chat-log"), chatInput = q("#analysis-chat-input"), chatSend = q("#analysis-chat-send"), chatMsg = q("#analysis-chat-message");
   let displayedTaskId, displayedTerminal;
-  logDisclosure.ontoggle = () => {
-    if (logDisclosure.open) log.scrollTop = log.scrollHeight;
-  };
+  document.querySelectorAll(".analysis-fold .analysis-fold-title").forEach(button => {
+    button.onclick = () => {
+      const fold = button.parentElement;
+      const collapsed = fold.classList.toggle("is-collapsed");
+      button.setAttribute("aria-expanded", String(!collapsed));
+    };
+  });
   let evidence = [];
-  disclosure.ontoggle = () => {
-    if (disclosure.open) evidenceLog.textContent = evidence.join("\n");
-  };
   const renderResult = result => {
     resultPanel.hidden = !result?.failed_step;
-    disclosure.open = false;
     evidence = Array.isArray(result?.evidence) ? result.evidence : [];
-    evidenceLog.textContent = "";
-    evidenceLog.scrollTop = 0;
+    evidenceLog.textContent = evidence.join("\n");
     if (resultPanel.hidden) return;
 
     q("#analysis-failure-reason").textContent = result.failure_reason || "未确认";
@@ -105,13 +105,11 @@ export async function mount() {
     renderProgress(task);
     renderResult(task?.result);
     const terminal = ["completed", "failed"].includes(task?.status);
-    const active = task && (!terminal || task.chat_running);
-    pause.hidden = !active;
-    pause.textContent = task?.pause_requested ? "继续分析" : "暂停分析";
+    pause.hidden = !task?.chat_running;
+    pause.textContent = task?.pause_requested ? "继续提问" : "暂停提问";
     pause.disabled = false;
     if (displayedTaskId !== task?.id || displayedTerminal !== terminal) {
-      const open = !terminal;
-      for (const item of document.querySelectorAll(".analysis-detail details")) item.open = open;
+      flowDisclosure.open = !terminal;
       displayedTaskId = task?.id;
       displayedTerminal = terminal;
     }
@@ -121,8 +119,11 @@ export async function mount() {
     let storedParsed = null;
     if (storedInput.trim().startsWith("{")) { try { storedParsed = JSON.parse(storedInput); } catch { storedParsed = null; } }
     const parsedInput = task.result?.parsed_input || (storedParsed && typeof storedParsed === "object" ? storedParsed : null);
-    if (!storedInput.trim().startsWith("{")) input.value = storedInput || input.value || "";
-    input.readOnly = terminal;
+    const reportText = storedInput.trim().startsWith("{") ? "" : storedInput;
+    input.hidden = terminal;
+    report.hidden = !terminal || !reportText;
+    report.textContent = reportText;
+    if (!terminal && reportText) input.value = reportText;
     run.hidden = terminal;
     parsed.hidden = !parsedInput;
     parsed.replaceChildren(...Object.entries(parsedInput || {}).map(([key, value]) => {
@@ -226,7 +227,7 @@ export async function mount() {
     if (!window.__analysisTaskId) return;
     pause.disabled = true;
     try {
-      const paused = pause.textContent === "暂停分析";
+      const paused = pause.textContent === "暂停提问";
       const r = await pageScope.fetch("/api/package-error-analysis/pause", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({task_id: window.__analysisTaskId, paused})});
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || "更新暂停状态失败");
