@@ -160,8 +160,13 @@ def index_html():
 def standalone_auth_html(kind):
     title = "登录" if kind == "login" else "注册账号"
     page = (WEB_ROOT / "pages" / f"{kind}.html").read_text(encoding="utf-8")
-    script = f'<script type="module">import {{ mount }} from "/assets/js/pages/{kind}.js?v=2"; mount();</script>'
-    return f'<!doctype html><html><head><meta charset="utf-8"><title>{title} - 工作台</title><link rel="stylesheet" href="/assets/css/app.css?v=18"></head><body><main>{page}</main>{script}</body></html>'
+    script = f'<script type="module">import {{ mount }} from "/assets/js/pages/{kind}.js?v=3"; mount();</script>'
+    return (
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<title>{title} - 工作台</title><link rel="stylesheet" href="/assets/css/app.css?v=47">'
+        f'</head><body><main class="standalone-auth">{page}</main>{script}</body></html>'
+    )
 
 class Handler(BaseHTTPRequestHandler):
     """处理工作台页面和本地 JSON 接口的 HTTP 请求。"""

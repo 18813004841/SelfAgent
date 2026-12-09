@@ -15,15 +15,27 @@ assert.equal(progressForTask({status:"completed", events:complete}).percent, 100
 assert.equal(progressForTask({events:[{message:"读取归档日志：开始"}]}).stages.archive, "active");
 
 const elements = new Map();
-function element() { return {textContent:"", value:"", style:{}, disabled:false, classList:{toggle(){}}, setAttribute(){}, querySelector(){return null;}}; }
-for (const id of ["analysis-input","analysis-log","analysis-detail-title","analysis-detail-status","analysis-output-state","analysis-message","progress-fill","progress-percent","progress-caption","run-analysis"]) elements.set(`#${id}`, element());
+function element() { return {textContent:"", value:"", dataset:{}, disabled:false, classList:{toggle(){}}, setAttribute(){}, querySelector(){return null;}, replaceChildren(){}}; }
+for (const id of [
+  "analysis-input", "analysis-log", "analysis-detail-title", "analysis-detail-status", "analysis-output-state",
+  "analysis-message", "progress-percent", "progress-caption", "run-analysis", "pause-analysis",
+  "analysis-parsed", "analysis-report", "analysis-result", "analysis-evidence", "analysis-evidence-log",
+  "analysis-log-disclosure", "analysis-flow-disclosure", "analysis-chat-log", "analysis-chat-input",
+  "analysis-chat-send", "analysis-chat-message",
+]) elements.set(`#${id}`, element());
 const nodes = ["parse","archive","worker","analysis","save_result"].map(step=>({...element(),dataset:{step}}));
 const edges = ["parse-archive","archive-analysis","archive-worker","worker-analysis","worker-failure","analysis-save"].map(edge => {
   const classes = new Set();
   return {...element(),dataset:{edge},classes,classList:{toggle(name,on){if(on) classes.add(name); else classes.delete(name);}}};
 });
 let tick, cleared = false, requests = 0;
-globalThis.document = {querySelector:s=>elements.get(s), querySelectorAll:selector=>selector === ".progress-node" ? nodes : edges};
+globalThis.document = {
+  querySelector: selector => elements.get(selector),
+  querySelectorAll: selector => ({
+    ".progress-node": nodes,
+    ".flow-links [data-edge]": edges,
+  })[selector] || [],
+};
 globalThis.window = {__analysisTaskId:"existing", fetch:async()=>({ok:true,json:async()=>({ok:true,task: requests++ ? {id:"existing",status:"completed",events:complete} : {id:"existing",status:"queued",events:[event("parse","start")]}})}), setInterval:fn=>(tick=fn,1), clearInterval:()=>{cleared=true;}, dispatchEvent(){}};
 await mount();
 assert.equal(elements.get("#progress-caption").textContent.includes("解析输入"), true);

@@ -1,171 +1,264 @@
 import { load } from "../app.js";
 import { createPageScope } from "../shared/page-scope.js";
+
+const pageSize = 20;
+const statusLabels = {
+  success: "成功", succeeded: "成功", failed: "失败",
+  running: "执行中", cancelled: "已取消", cancelling: "取消中",
+};
 let scope;
-const fetch = (...args) => scope.fetch(...args);
-const setInterval = (...args) => scope.setInterval(...args);
-async function initScheduler() {
-  const state = document.getElementById("scheduler-status"),
-    msg = document.getElementById("scheduler-msg"),
-    list = document.getElementById("schedule-list"),
-    detail = document.getElementById("schedule-detail");
-  const statusText = (value) =>
-    ({
-      success: "成功",
-      succeeded: "成功",
-      failed: "失败",
-      running: "执行中",
-      cancelled: "已取消",
-      cancelling: "取消中",
-    })[value] ||
-    value ||
-    "尚未构建";
-  async function refresh(statusOnly = false) {
-    try {
-      const d = await fetch("/api/scheduler/status", {
-        cache: "no-store",
-      }).then((r) => r.json());
-      state.textContent = d.running ? "运行中" : "已停止";
-      state.style.color = d.running ? "green" : "#888";
-    } catch (e) {
-      state.textContent = "状态未知";
-      state.style.color = "#c77";
-    }
-    if (detail.innerHTML) return;
-    try {
-      const schedules = await fetch("/api/schedules", {
-        cache: "no-store",
-      }).then((r) => r.json());
-      const rest = (schedules.schedules || []).filter(
-        (item) =>
-          (item.dispatcher || "scheduler") === "scheduler" &&
-          item.enabled !== 0,
-      );
-      const other = document.getElementById("other-schedules");
-      if (other) {
-        other.replaceChildren();
-        rest.forEach((item) => {
-          const when =
-            item.schedule_type === "daily"
-              ? "每天 " + (item.schedule_expr || "04:00")
-              : item.schedule_type === "once"
-                ? "执行一次"
-                : "每 " + (item.schedule_expr || "?") + " 秒";
-          const card = document.createElement("div");
-          card.className = "schedule-card";
-          const name = document.createElement("h4");
-          name.textContent = item.name;
-          const meta = document.createElement("div");
-          meta.className = "schedule-meta";
-          const label = document.createElement("span");
-          label.textContent = "任务定时：";
-          const strong = document.createElement("strong");
-          strong.textContent = when;
-          label.append(strong);
-          meta.append(label);
-          const status = document.createElement("span");
-          status.className = "schedule-status";
-          status.textContent = "上次构建结果：" + statusText(item.last_status);
-          const del = document.createElement("button");
-          del.className = "schedule-delete";
-          del.textContent = "删除";
-          del.onclick = async (e) => {
-            e.stopPropagation();
-            if (confirm("确定删除任务？")) {
-              await fetch("/api/scheduler-tasks/delete", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id: item.id }),
-              });
-              await refresh();
-            }
-          };
-          card.append(name, meta, status, del);
-          card.onclick = () => {
-            window.__selectedTaskId = item.id;
-            const type = item.scheduler_type || item.dispatcher;
-            const page =
-              type === "test_scheduler"
-                ? "test-scheduler"
-                : type === "code_review_scheduler" ||
-                    item.tool_id === "code-review-agent"
-                  ? "code-review"
-                  : null;
-            if (page) load(page);
-            else alert("不支持的任务类型：" + type);
-          };
-          other.append(card);
-        });
+
+async function request(page, url, body) {
+  const options = body === undefined ? { cache: "no-store" } : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+  const response = await page.fetch(url, options);
+  const data = await response.json();
+  if (!response.ok || data.ok === false) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+
+function scheduleTime(item) {
+  if (item.schedule_type === "daily") return `每天 ${item.schedule_expr || "04:00"}`;
+  if (item.schedule_type === "once") return "执行一次";
+  return `每 ${item.schedule_expr || "?"} 秒`;
+}
+
+export async function mount(root) {
+  const page = createPageScope();
+  scope = page;
+  const byId = id => root.querySelector(`#${id}`);
+  const state = byId("scheduler-status");
+  const message = byId("scheduler-msg");
+  const body = byId("other-schedules");
+  const search = byId("schedule-search");
+  const region = byId("schedule-table-region");
+  const listStatus = byId("schedule-list-status");
+  const retry = byId("schedule-retry");
+  const clear = byId("schedule-clear");
+  const prev = byId("schedule-prev");
+  const next = byId("schedule-next");
+  const busyDeletes = new Set();
+  let schedules;
+  let listError = "";
+  let pageIndex = 0;
+  let renderedSnapshot;
+  let pendingRefresh;
+
+  function renderList() {
+    const keyword = search.value.trim().toLocaleLowerCase();
+    const filtered = (schedules || []).filter(item =>
+      String(item.name || "").toLocaleLowerCase().includes(keyword));
+    const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+    pageIndex = Math.min(pageIndex, pageCount - 1);
+    const displayed = filtered.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize);
+    const snapshot = JSON.stringify(displayed);
+    if (snapshot !== renderedSnapshot) {
+      const focus = body.contains(document.activeElement) ? document.activeElement.dataset : null;
+      body.replaceChildren(...displayed.map(renderRow));
+      renderedSnapshot = snapshot;
+      if (focus?.task) {
+        const replacement = [...body.querySelectorAll("button")].find(
+          button => button.dataset.task === focus.task && button.dataset.action === focus.action && !button.disabled);
+        (replacement || search).focus({ preventScroll: true });
       }
-    } catch (e) {
-      list.textContent = "加载失败：" + e.message;
+    }
+    region.hidden = displayed.length === 0;
+    retry.hidden = !listError;
+    clear.hidden = !keyword || displayed.length > 0 || !schedules?.length;
+    listStatus.hidden = !listError && displayed.length > 0;
+    const text = listError ? `加载失败：${listError}${schedules ? "。以下为上次读取的数据。" : ""}` :
+      !schedules ? "正在加载任务…" : !schedules.length ? "暂无定时任务。" : "没有符合搜索条件的任务。";
+    if (listStatus.textContent !== text) listStatus.textContent = text;
+    byId("schedule-pagination").hidden = !filtered.length;
+    const pageLabel = byId("schedule-page");
+    const pageText = `第 ${pageIndex + 1} / ${pageCount} 页 · 共 ${filtered.length} 条`;
+    if (pageLabel.textContent !== pageText) pageLabel.textContent = pageText;
+    prev.disabled = pageIndex === 0;
+    next.disabled = pageIndex + 1 === pageCount;
+  }
+
+  function renderRow(item) {
+    const row = document.createElement("tr");
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = item.name;
+    row.append(name);
+    row.insertCell().textContent = scheduleTime(item);
+    row.insertCell().textContent = statusLabels[item.last_status] || item.last_status || "尚未构建";
+    const actions = document.createElement("div");
+    actions.className = "table-row-actions";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.textContent = "查看详情";
+    open.setAttribute("aria-label", `查看 ${item.name} 的详情`);
+    open.dataset.task = item.id;
+    open.dataset.action = "open";
+    open.onclick = () => {
+      const type = item.scheduler_type || item.dispatcher;
+      const target = type === "test_scheduler" ? "test-scheduler" :
+        type === "code_review_scheduler" || item.tool_id === "code-review-agent" ? "code-review" : "";
+      if (target) {
+        window.__selectedTaskId = item.id;
+        load(target, { moveFocus: true });
+      } else {
+        message.textContent = `不支持的任务类型：${type}`;
+      }
+    };
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "schedule-delete";
+    remove.textContent = "删除";
+    remove.setAttribute("aria-label", `删除 ${item.name}`);
+    remove.dataset.task = item.id;
+    remove.dataset.action = "delete";
+    remove.disabled = busyDeletes.has(item.id);
+    remove.onclick = async () => {
+      if (busyDeletes.has(item.id) || !window.confirm(`确定删除「${item.name}」？`)) return;
+      const hadFocus = document.activeElement === remove;
+      busyDeletes.add(item.id);
+      remove.disabled = true;
+      try {
+        await request(page, "/api/scheduler-tasks/delete", { id: item.id });
+        if (pendingRefresh) await pendingRefresh;
+        schedules = (schedules || []).filter(schedule => schedule.id !== item.id);
+        renderList();
+        message.textContent = "任务已删除。";
+        await refresh();
+      } catch (error) {
+        message.textContent = `删除失败：${error.message}`;
+      } finally {
+        busyDeletes.delete(item.id);
+        const current = [...body.querySelectorAll(".schedule-delete")].find(button => button.dataset.task === String(item.id));
+        if (current) current.disabled = false;
+        if (hadFocus && document.activeElement === document.body) (current || search).focus();
+      }
+    };
+    actions.append(open, remove);
+    row.insertCell().append(actions);
+    return row;
+  }
+
+  async function updateStatus() {
+    try {
+      const result = await request(page, "/api/scheduler/status");
+      state.textContent = result.running ? "运行中" : "已停止";
+      state.dataset.state = result.running ? "running" : "stopped";
+    } catch {
+      state.textContent = "状态未知";
+      state.dataset.state = "unknown";
     }
   }
-  document.getElementById("schedule-add").onclick = async () => {
-    const box = document.getElementById("schedule-create"),
-      sel = document.getElementById("schedule-type");
-    box.hidden = false;
-    let d;
+
+  async function updateList() {
     try {
-      d = await fetch("/api/scheduler-tasks/types", { cache: "no-store" }).then(
-        (r) => r.json(),
-      );
-    } catch (e) {
-      d = { types: [] };
+      const result = await request(page, "/api/schedules");
+      schedules = (result.schedules || []).filter(
+        item => (item.dispatcher || "scheduler") === "scheduler" && item.enabled !== 0);
+      listError = "";
+    } catch (error) {
+      listError = error.message;
     }
-    if (!d.types || !d.types.length)
-      d = {
-        types: [
-          { scheduler_type: "test_scheduler", name: "测试任务" },
-          { scheduler_type: "code_review_scheduler", name: "代码检查器" },
-        ],
-      };
-    sel.replaceChildren(
-      ...d.types.map((x) => {
-        const o = document.createElement("option");
-        o.value = x.scheduler_type;
-        o.textContent = x.name;
-        return o;
-      }),
-    );
+    renderList();
+  }
+
+  function refresh() {
+    pendingRefresh ??= Promise.all([updateStatus(), updateList()]).finally(() => { pendingRefresh = undefined; });
+    return pendingRefresh;
+  }
+
+  search.oninput = () => { pageIndex = 0; renderList(); };
+  clear.onclick = () => { search.value = ""; search.oninput(); search.focus(); };
+  retry.onclick = async () => {
+    retry.disabled = true;
+    try {
+      await refresh();
+      if (retry.hidden && document.activeElement === document.body) search.focus();
+    } finally {
+      retry.disabled = false;
+    }
   };
-  document.getElementById("schedule-cancel").onclick = () =>
-    (document.getElementById("schedule-create").hidden = true);
-  document.getElementById("schedule-save").onclick = async () => {
-    const m = document.getElementById("schedule-create-msg");
-    const b = await fetch("/api/scheduler-tasks/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        scheduler_type: document.getElementById("schedule-type").value,
-        name: document.getElementById("schedule-name").value,
-        run_time: document.getElementById("schedule-time").value,
+  prev.onclick = () => { pageIndex--; renderList(); if (prev.disabled) region.focus(); };
+  next.onclick = () => { pageIndex++; renderList(); if (next.disabled) region.focus(); };
+  byId("schedule-density").onchange = event => {
+    byId("schedule-table").dataset.density = event.target.value;
+  };
+
+  const create = byId("schedule-create");
+  const type = byId("schedule-type");
+  const add = byId("schedule-add");
+  const createStatus = byId("schedule-create-msg");
+  const save = byId("schedule-save");
+  add.onclick = async () => {
+    if (!create.hidden) { type.focus(); return; }
+    create.hidden = false;
+    save.disabled = true;
+    createStatus.textContent = "正在读取任务类型…";
+    try {
+      let types;
+      try {
+        types = (await request(page, "/api/scheduler-tasks/types")).types;
+      } catch {
+        types = [];
+      }
+      if (!types?.length) types = [
+        { scheduler_type: "test_scheduler", name: "测试任务" },
+        { scheduler_type: "code_review_scheduler", name: "代码检查器" },
+      ];
+      type.replaceChildren(...types.map(item => new Option(item.name, item.scheduler_type)));
+      createStatus.textContent = "";
+      if (!create.hidden) type.focus();
+    } finally {
+      save.disabled = false;
+    }
+  };
+  byId("schedule-cancel").onclick = () => { create.hidden = true; add.focus(); };
+  save.onclick = async () => {
+    if (save.disabled) return;
+    save.disabled = true;
+    createStatus.textContent = "正在创建任务…";
+    try {
+      await request(page, "/api/scheduler-tasks/create", {
+        scheduler_type: type.value,
+        name: byId("schedule-name").value,
+        run_time: byId("schedule-time").value,
         run_type: 1,
         param: {},
-      }),
-    }).then((r) => r.json());
-    m.textContent = b.ok ? "创建成功" : (b.error || "创建失败");
-    if (b.ok) {
-      document.getElementById("schedule-create").hidden = true;
+      });
+      message.textContent = "任务已创建。";
+      create.hidden = true;
+      add.focus();
+      if (pendingRefresh) await pendingRefresh;
       await refresh();
+    } catch (error) {
+      createStatus.textContent = `创建失败：${error.message}`;
+    } finally {
+      save.disabled = false;
     }
   };
-  await refresh(false);
-  setInterval(() => refresh(true), 3000);
-  document.getElementById("scheduler-start").onclick = async () => {
-    await fetch("/api/scheduler/start", { method: "POST" });
-    msg.textContent = "启动请求已发送";
-    await refresh();
-  };
-  document.getElementById("scheduler-stop").onclick = async () => {
-    await fetch("/api/scheduler/stop", { method: "POST" });
-    msg.textContent = "关闭请求已发送";
-    await refresh();
-  };
+  const start = byId("scheduler-start");
+  const stop = byId("scheduler-stop");
+  for (const [button, action, label] of [[start, "start", "启动"], [stop, "stop", "关闭"]]) {
+    button.onclick = async () => {
+      if (button.disabled) return;
+      start.disabled = stop.disabled = true;
+      message.textContent = `正在${label}调度器…`;
+      try {
+        await request(page, `/api/scheduler/${action}`, {});
+        message.textContent = `${label}请求已发送。`;
+        if (pendingRefresh) await pendingRefresh;
+        await refresh();
+      } catch (error) {
+        message.textContent = `${label}失败：${error.message}`;
+      } finally {
+        start.disabled = stop.disabled = false;
+      }
+    };
+  }
+  await refresh();
+  page.setInterval(refresh, 3000);
 }
-export async function mount() {
-  scope = createPageScope();
-  await initScheduler();
-}
-export function unmount() {
-  scope?.dispose();
-}
+
+export function unmount() { scope?.dispose(); }

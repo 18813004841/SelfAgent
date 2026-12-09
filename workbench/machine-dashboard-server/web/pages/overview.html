@@ -1,23 +1,14 @@
 <h1>本机概览</h1>
-<p class="muted">工作台运行在本机，数据直接来自当前环境。</p>
-<div class="card">
-  <div class="label">机器</div>
-  <h2 id="hostname">加载中...</h2>
-  <p id="system" class="muted"></p>
-  <button type="button" class="primary" id="overview-refresh">刷新状态</button>
-  <p id="overview-error" class="muted"></p>
-</div>
-<div class="stats">
-  <div class="card">
-    <div class="label">内存使用率</div>
-    <h2 id="memory">-</h2>
+<section class="card overview-machine" aria-labelledby="hostname">
+  <div>
+    <h2 id="hostname">正在读取机器信息…</h2>
+    <p id="system" class="muted"></p>
   </div>
-  <div class="card">
-    <div class="label">磁盘使用率</div>
-    <h2 id="disk">-</h2>
-  </div>
-  <div class="card">
-    <div class="label">本机地址</div>
-    <h2 id="ip">-</h2>
-  </div>
-</div>
+  <button type="button" id="overview-refresh">刷新状态</button>
+  <p id="overview-error" class="muted" role="status"></p>
+</section>
+<dl class="stats overview-metrics">
+  <div class="card"><dt>内存使用率</dt><dd id="memory">—</dd></div>
+  <div class="card"><dt>磁盘使用率</dt><dd id="disk">—</dd></div>
+  <div class="card"><dt>本机地址</dt><dd id="ip">—</dd></div>
+</dl>

@@ -1,4 +1,103 @@
-import { createPageScope } from "../shared/page-scope.js"; let scope;
-const names={user:"普通用户",advanced:"高级用户",developer:"开发者",admin:"管理员"};
-export async function mount(){scope=createPageScope();async function refresh(){const d=await (await scope.fetch("/api/users")).json();document.querySelector("#users-list").innerHTML=d.users.map(u=>`<div class="user-row"><strong>${u.username}</strong><span>${u.display_name||"—"}</span><span class="role-options">${Object.entries(names).map(([k,v])=>`<label><input type="radio" name="role-${u.id}" value="${k}" ${u.role===k?"checked":""}> ${v}</label>`).join("")}</span><span>${u.enabled?"启用":"停用"}</span><button class="user-save" data-save="${u.id}">保存</button></div>`).join("")||"暂无用户";document.querySelectorAll("[data-save]").forEach(b=>b.onclick=async()=>{const id=b.dataset.save;const r=await scope.fetch(`/api/users/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({role:document.querySelector(`[name="role-${id}"]:checked`).value})});const d=await r.json();document.querySelector("#user-msg").textContent=d.ok?"权限已保存":d.error;await refresh();});}await refresh();document.querySelector("#user-form").onsubmit=async e=>{e.preventDefault();const r=await scope.fetch("/api/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:document.querySelector("#u-name").value,display_name:document.querySelector("#u-display").value,password:document.querySelector("#u-pass").value,role:document.querySelector("[name=u-role]:checked").value})});const d=await r.json();document.querySelector("#user-msg").textContent=d.ok?"创建成功":d.error;if(d.ok){e.target.reset();await refresh();}}}
-export function unmount(){scope?.dispose();}
+import { createPageScope } from "../shared/page-scope.js";
+
+let scope;
+const roleNames = { user: "普通用户", advanced: "高级用户", developer: "开发者", admin: "管理员" };
+
+function fillRoles(select, role) {
+  for (const [value, label] of Object.entries(roleNames)) select.add(new Option(label, value, value === role));
+  select.value = role;
+}
+
+export async function mount(root) {
+  const page = scope = createPageScope();
+  const form = root.querySelector("#user-form");
+  const submit = form.querySelector('button[type="submit"]');
+  const message = root.querySelector("#user-msg");
+  const status = root.querySelector("#users-status");
+  const list = root.querySelector("#users-list");
+  const tableRegion = list.closest(".users-table");
+  const creationRole = form.querySelector("#u-role");
+  fillRoles(creationRole, "user");
+
+  async function request(url, method = "GET", body) {
+    const options = { method };
+    if (body) {
+      options.headers = { "Content-Type": "application/json" };
+      options.body = JSON.stringify(body);
+    }
+    const response = await page.fetch(url, options);
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    return data;
+  }
+
+  function renderUser(user) {
+    const row = document.createElement("tr");
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = user.username;
+    row.append(name);
+    row.insertCell().textContent = user.display_name || "—";
+
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `${user.username}的角色`);
+    fillRoles(select, user.role);
+    row.insertCell().append(select);
+    row.insertCell().textContent = user.enabled ? "启用" : "停用";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "保存";
+    save.setAttribute("aria-label", `保存${user.username}的角色`);
+    row.insertCell().append(save);
+    save.onclick = async () => {
+      if (!select.value || save.disabled) return;
+      save.disabled = select.disabled = true;
+      status.textContent = `正在保存 ${user.username} 的角色…`;
+      try {
+        await request(`/api/users/${encodeURIComponent(user.id)}`, "PATCH", { role: select.value });
+        status.textContent = `已保存 ${user.username} 的角色。`;
+      } catch (error) {
+        status.textContent = `保存失败：${error.message}`;
+      } finally {
+        save.disabled = select.disabled = false;
+      }
+    };
+    return row;
+  }
+
+  async function refresh() {
+    try {
+      const { users } = await request("/api/users");
+      list.replaceChildren(...users.map(renderUser));
+      tableRegion.hidden = users.length === 0;
+      status.textContent = users.length ? `共 ${users.length} 位用户` : "暂无用户";
+    } catch (error) {
+      status.textContent = `读取用户失败：${error.message}`;
+    }
+  }
+
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    message.textContent = "正在创建用户…";
+    try {
+      await request("/api/users", "POST", {
+        username: form.querySelector("#u-name").value,
+        display_name: form.querySelector("#u-display").value,
+        password: form.querySelector("#u-pass").value,
+        role: creationRole.value,
+      });
+      message.textContent = "用户已创建。";
+      form.reset();
+      await refresh();
+    } catch (error) {
+      message.textContent = `创建失败：${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  await refresh();
+}
+
+export function unmount() { scope?.dispose(); }

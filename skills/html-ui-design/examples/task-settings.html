@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>任务设置 · SelfAgent</title>
+<style>
+  :root {
+    --canvas:#f7f9fc; --surface:#fff; --text:#182435; --muted:#475569;
+    --accent:#2155bd; --accent-hover:#19479f; --accent-pressed:#153a84;
+    --on-accent:#fff; --line:#cbd5e1; --control:#7a899f; --focus:#2155bd;
+    --tint:#eaf0fc; --error:#a11c27; --success:#176544;
+    --fast:120ms; --panel:160ms; --view:200ms;
+    --target:40px; --button-x:16px; --gutter:16px;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--canvas); color:var(--text); font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif; }
+  a { color:var(--accent); }
+  button,input,select { font:inherit; }
+  button,summary { cursor:pointer; }
+  :focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+  [hidden] { display:none !important; }
+  .site-header { background:var(--surface); border-bottom:1px solid var(--line); }
+  .header-inner,.shell { max-width:1440px; margin:auto; padding-inline:var(--gutter); }
+  .header-inner { min-height:60px; display:flex; align-items:center; gap:12px; }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:750; }
+  .mark { display:grid; place-items:center; min-width:30px; min-height:30px; border-radius:8px; background:var(--accent); color:var(--on-accent); }
+  .mark::before { content:""; width:10px; height:10px; border:2px solid currentColor; transform:rotate(45deg); border-radius:2px; }
+  .header-context { border-inline-start:1px solid var(--line); padding-inline-start:12px; color:var(--muted); font-size:14px; }
+  .shell { padding-block:32px; }
+  .page { max-width:1080px; margin:auto; animation:enter-view var(--view) ease-out; }
+  h1,h2,p { margin:0; }
+  h1 { font-size:clamp(26px,4vw,38px); line-height:1.2; }
+  h2 { font-size:18px; }
+  .intro p,.help,.hint { color:var(--muted); }
+  .intro p { margin-top:8px; }
+  .tabs { display:flex; gap:24px; overflow-x:auto; border-bottom:1px solid var(--line); margin-block:16px 24px; }
+  .tabs button { flex:none; min-height:var(--target); padding:8px 3px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--muted); }
+  .tabs button[aria-selected="true"] { color:var(--accent); font-weight:700; border-bottom-color:currentColor; }
+  .tabs button:focus-visible { outline-offset:-4px; }
+  [role="tabpanel"]:not([hidden]) { animation:enter-panel var(--panel) ease-out; }
+  .layout { display:grid; gap:16px; align-items:start; }
+  .card { min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:8px; }
+  .section,.side { padding:16px; }
+  .section h2 { margin-bottom:12px; }
+  .side { background:var(--tint); }
+  .side p { margin-top:6px; font-size:14px; }
+  .fields { display:grid; gap:12px 16px; }
+  .field { display:grid; gap:4px; min-width:0; }
+  label { font-size:14px; font-weight:650; }
+  input,select { min-height:var(--target); width:100%; padding:6px 10px; background:var(--surface); color:var(--text); border:1px solid var(--control); border-radius:6px; }
+  .hint,.error,.status { font-size:14px; }
+  .error,[data-kind="error"] { color:var(--error); }
+  [data-kind="success"] { color:var(--success); }
+  [aria-invalid="true"] { border-color:var(--error); }
+  details { margin-top:12px; }
+  summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:var(--target); padding:8px 16px; font-size:15px; font-weight:650; list-style:none; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:""; width:8px; height:8px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); transition:transform var(--panel) ease-out; margin-inline-end:4px; }
+  details[open] summary::after { transform:rotate(225deg); }
+  .detail-content { border-top:1px solid var(--line); padding:12px 16px 16px; }
+  .action-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:16px; }
+  .action { min-height:var(--target); padding:6px var(--button-x); border:1px solid var(--control); border-radius:6px; background:var(--surface); color:var(--text); font-weight:650; transition:background-color var(--fast) ease-out; }
+  .action:hover { background:var(--tint); }
+  .action:active { background:var(--line); }
+  .primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); display:grid; }
+  .primary > span { grid-area:1/1; }
+  .busy,.primary[aria-disabled="true"] .ready { visibility:hidden; }
+  .primary[aria-disabled="true"] .busy { visibility:visible; }
+  .primary:hover { background:var(--accent-hover); }
+  .primary:active { background:var(--accent-pressed); }
+  .primary[aria-disabled="true"],.action:disabled { background:var(--muted); color:var(--on-accent); cursor:default; }
+  .status { min-height:1.55em; margin-top:8px; text-align:end; color:var(--muted); }
+  @keyframes enter-panel { from { opacity:0; } to { opacity:1; } }
+  @keyframes enter-view { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+  @media (max-width:767px) {
+    .shell { padding-block:24px; }
+    .action { flex:1; }
+    .status { text-align:start; }
+  }
+  @media (max-width:767px),(pointer:coarse) { :root { --target:44px; --button-x:20px; } }
+  @media (min-width:768px) {
+    :root { --gutter:24px; }
+    .fields { grid-template-columns:1fr 1fr; }
+    .section,.side { padding:24px; }
+  }
+  @media (min-width:1024px) {
+    :root { --gutter:32px; }
+    .layout { grid-template-columns:minmax(0,2.35fr) minmax(0,1fr); gap:24px; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .page,[role="tabpanel"],[role="tabpanel"]:not([hidden]) { animation:none; }
+    summary::after,.action { transition:none; }
+  }
+</style>
+<header class="site-header">
+  <div class="header-inner"><span class="brand"><span class="mark" aria-hidden="true"></span>SelfAgent</span><span class="header-context">任务管理</span></div>
+</header>
+<main class="shell">
+  <div class="page">
+    <div class="intro"><h1>任务设置</h1><p>管理每日构建检查的执行配置。</p></div>
+    <div class="tabs" role="tablist" aria-label="任务设置">
+      <button type="button" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true">基本设置</button>
+      <button type="button" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1">运行记录</button>
+      <button type="button" role="tab" id="tab-access" aria-controls="panel-access" aria-selected="false" tabindex="-1">权限</button>
+    </div>
+    <div id="panel-general" role="tabpanel" aria-labelledby="tab-general">
+      <div class="layout">
+        <form id="settings" novalidate>
+          <section class="card section">
+            <h2>基本信息</h2>
+            <div class="fields">
+              <div class="field"><label for="task-name">任务名称</label><input id="task-name" value="每日构建检查" required aria-describedby="name-error"><span id="name-error" class="error" hidden>请输入任务名称。</span></div>
+              <div class="field"><label for="environment">执行环境</label><select id="environment"><option>默认环境</option><option>测试环境</option></select></div>
+            </div>
+          </section>
+          <details class="card" id="advanced">
+            <summary>高级设置</summary>
+            <div class="detail-content field">
+              <label for="timeout">超时时间（分钟）</label>
+              <input type="number" id="timeout" value="30" min="1" max="120" step="1" required aria-describedby="timeout-hint timeout-error">
+              <span class="hint" id="timeout-hint">任务达到时限后自动结束。</span>
+              <span class="error" id="timeout-error" hidden>请输入 1–120 的整数。</span>
+            </div>
+          </details>
+          <div class="action-row">
+            <button class="action" type="reset">重置</button>
+            <button class="action primary" type="submit"><span class="ready">保存设置</span><span class="busy">保存中…</span></button>
+          </div>
+          <p class="status" id="status" role="status"></p>
+        </form>
+        <aside class="card side"><h2>配置生效时间</h2><p>保存后的设置将在任务下次运行时应用，正在运行的任务继续使用启动时的配置。</p></aside>
+      </div>
+    </div>
+    <section class="card section" id="panel-history" role="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
+      <h2>暂无运行记录</h2><p class="help">任务完成首次运行后，执行结果会显示在这里。</p>
+    </section>
+    <section class="card section" id="panel-access" role="tabpanel" aria-labelledby="tab-access" tabindex="0" hidden>
+      <h2>编辑权限</h2><p class="help">任务维护者可以修改执行配置。</p>
+    </section>
+  </div>
+</main>
+<script>
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function makeTabFocusable(tab) {
+    for (const item of tabs) item.tabIndex = item === tab ? 0 : -1;
+    tab.scrollIntoView({block:'nearest', inline:'nearest'});
+  }
+  function activateTab(tab) {
+    for (const item of tabs) {
+      const selected = item === tab;
+      item.setAttribute('aria-selected', String(selected));
+      document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+    }
+    makeTabFocusable(tab);
+  }
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener('click', () => activateTab(tab));
+    tab.addEventListener('keydown', event => {
+      const positions = {
+        ArrowLeft:(index + tabs.length - 1) % tabs.length,
+        ArrowRight:(index + 1) % tabs.length,
+        Home:0,
+        End:tabs.length - 1,
+      };
+      if (!Object.hasOwn(positions, event.key)) return;
+      event.preventDefault();
+      const next = tabs[positions[event.key]];
+      makeTabFocusable(next);
+      next.focus({preventScroll:true});
+    });
+  }
+
+  const form = document.getElementById('settings');
+  const taskName = document.getElementById('task-name');
+  const timeout = document.getElementById('timeout');
+  const advanced = document.getElementById('advanced');
+  const save = form.querySelector('[type="submit"]');
+  const reset = form.querySelector('[type="reset"]');
+  const fields = [taskName, timeout];
+  const status = document.getElementById('status');
+  let saving = false;
+
+  function setError(field, invalid) {
+    field.setAttribute('aria-invalid', String(invalid));
+    document.getElementById(field === taskName ? 'name-error' : 'timeout-error').hidden = !invalid;
+  }
+  function showStatus(message, kind = '') {
+    status.dataset.kind = kind;
+    status.textContent = message;
+  }
+  for (const field of fields) field.addEventListener('input', () => setError(field, false));
+  form.addEventListener('reset', () => {
+    for (const field of fields) setError(field, false);
+    showStatus('');
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (saving) return;
+
+    setError(taskName, !taskName.value.trim());
+    setError(timeout, !timeout.validity.valid);
+    const invalid = fields.find(field => field.getAttribute('aria-invalid') === 'true');
+    if (invalid) {
+      if (invalid === timeout) advanced.open = true;
+      invalid.focus();
+      showStatus('请检查标记的字段。', 'error');
+      return;
+    }
+
+    saving = true;
+    save.setAttribute('aria-disabled', 'true');
+    reset.disabled = true;
+    showStatus('正在保存设置…');
+    // 离线示例用短延时展示提交反馈。
+    window.setTimeout(() => {
+      saving = false;
+      save.removeAttribute('aria-disabled');
+      reset.disabled = false;
+      showStatus('示例保存完成。', 'success');
+    }, 650);
+  });
+</script>
+</html>

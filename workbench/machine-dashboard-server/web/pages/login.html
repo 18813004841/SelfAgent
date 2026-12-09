@@ -1,1 +1,12 @@
-<div class="card auth-card"><h1>工作台登录</h1><form id="login-form"><label>用户名<input id="login-username" autocomplete="username" required></label><label>密码<input id="login-password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">登录</button><button type="button" id="register-link">注册账号</button><p id="login-msg" class="muted"></p></form></div>
+<section class="card auth-card" aria-labelledby="login-title">
+  <h1 id="login-title">工作台登录</h1>
+  <form id="login-form">
+    <label for="login-username">用户名</label>
+    <input id="login-username" name="username" autocomplete="username" required>
+    <label for="login-password">密码</label>
+    <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+    <p id="login-msg" class="auth-status" role="status"></p>
+    <button class="primary" type="submit">登录</button>
+  </form>
+  <a class="auth-link" id="register-link" href="/register">注册账号</a>
+</section>

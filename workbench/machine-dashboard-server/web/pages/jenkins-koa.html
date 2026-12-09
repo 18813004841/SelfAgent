@@ -2,15 +2,30 @@
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KOA · Jenkins 构建</title><link rel="stylesheet" href="/assets/css/app.css"></head>
 <body>
-<main class="card">
-  <h1>KOA · Jenkins 构建</h1>
-  <p>查询已登记 Jenkins 的一个任务的最后一次完成构建。此查询使用匿名访问，不会触发构建。</p>
-  <form id="koa-form">
-    <label>Jenkins IP <input id="koa-ip" required autocomplete="off"></label>
-    <label>任务路径 <input id="koa-job" required autocomplete="off" placeholder="文件夹/任务名"></label>
-    <button type="submit" id="koa-submit">查询</button>
-  </form>
-  <p id="koa-status" role="status" aria-live="polite"></p>
+<main class="koa-query">
+  <div class="koa-heading">
+    <a href="/">工作台首页</a>
+    <h1>KOA · Jenkins 构建</h1>
+    <p>查询已登记 Jenkins 任务的最后一次完成构建。</p>
+  </div>
+  <div class="koa-layout">
+    <section class="card koa-panel" aria-labelledby="koa-form-title">
+      <h2 id="koa-form-title">查询条件</h2>
+      <form id="koa-form">
+        <label for="koa-ip">Jenkins IP</label>
+        <input id="koa-ip" required autocomplete="off">
+        <label for="koa-job">任务路径</label>
+        <input id="koa-job" required autocomplete="off" aria-describedby="koa-job-hint">
+        <small id="koa-job-hint">多级任务路径示例：文件夹/任务名</small>
+        <button class="primary" type="submit" id="koa-submit">查询构建</button>
+      </form>
+    </section>
+    <section class="card koa-panel" aria-labelledby="koa-result-title">
+      <h2 id="koa-result-title">构建结果</h2>
+      <p class="koa-status" id="koa-status" role="status">输入查询条件后，构建编号和结果会显示在这里。</p>
+      <p class="koa-note">此查询使用匿名访问，不会触发构建。</p>
+    </section>
+  </div>
 </main>
 <script type="module" src="/assets/js/pages/jenkins-koa.js"></script>
 </body></html>

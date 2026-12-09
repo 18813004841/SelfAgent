@@ -43,10 +43,21 @@ export function mountPermissions(scope) {
   }
   function setTab(active) {
     registerTab.setAttribute('aria-selected', String(!active)); permissionTab.setAttribute('aria-selected', String(active));
+    registerTab.tabIndex = active ? -1 : 0;
+    permissionTab.tabIndex = active ? 0 : -1;
     registerPanel.hidden = active; panel.hidden = !active;
   }
   registerTab.onclick = () => setTab(false);
   permissionTab.onclick = () => { setTab(true); if (!catalogLoaded && !loading) catalogPromise = loadCatalog(); };
+  registerTab.parentElement.addEventListener('keydown', event => {
+    if (permissionTab.hidden || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? registerTab : event.key === 'End' ? permissionTab :
+      event.target === registerTab ? permissionTab : registerTab;
+    registerTab.tabIndex = next === registerTab ? 0 : -1;
+    permissionTab.tabIndex = next === permissionTab ? 0 : -1;
+    next.focus();
+  }, { signal: scope.signal });
   refresh.onclick = () => { if (!loading && !searching && ![...cards.values()].some(card => card.busy) && confirmDiscard('刷新列表')) catalogPromise = loadCatalog(); };
   async function request(path, body) {
     const response = await scope.fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -121,7 +132,10 @@ export function mountPermissions(scope) {
     return container;
   }
   function renderTable(card, options, rows, disabled, onChange) {
-    const wrapper = element('div', undefined, 'jenkins-matrix-scroll'), table = element('table', undefined, 'jenkins-profile-table jenkins-profile-config');
+    const wrapper = element('div', undefined, 'jenkins-matrix-scroll data-table-scroll'), table = element('table', undefined, 'jenkins-profile-table jenkins-profile-config data-table');
+    wrapper.tabIndex = 0;
+    wrapper.setAttribute('role', 'region');
+    wrapper.setAttribute('aria-label', `${currentMeta(card).ip} 权限矩阵，可横向滚动`);
     table.append(element('caption', `${currentMeta(card).ip} ${card.mode === 'user' ? '用户权限' : '权限方案配置'}`));
     const groupRow = element('tr'), headings = element('tr'), rowHeader = element('th', card.mode === 'user' ? '用户' : '方案');
     rowHeader.scope='col'; rowHeader.rowSpan=2; groupRow.append(rowHeader);
@@ -138,10 +152,10 @@ export function mountPermissions(scope) {
     for (const row of rows) {
       const tr=element('tr'), label=element('th',row.label); label.scope='row'; tr.append(label);
       for (const option of options) {
-        const td=element('td'), box=element('input'); box.type='checkbox'; box.checked=row.values.has(option.id); box.disabled=disabled;
+        const td=element('td',undefined,'jenkins-matrix-cell'), target=element('label'), box=element('input'); box.type='checkbox'; box.checked=row.values.has(option.id); box.disabled=disabled;
         box.setAttribute('aria-label', `${currentMeta(card).ip} ${row.label} ${option.group} ${option.label}`);
         box.onchange=()=>{ if (box.checked) row.values.add(option.id); else row.values.delete(option.id); onChange(); };
-        inputs.push({box,row:row.label,id:option.id}); td.append(box); tr.append(td);
+        inputs.push({box,row:row.label,id:option.id}); target.append(box); td.append(target); tr.append(td);
       }
       body.append(tr);
     }

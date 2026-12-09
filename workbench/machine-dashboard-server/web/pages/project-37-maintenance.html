@@ -1,7 +1,6 @@
 <div class="frontend-page project37-page">
   <div class="frontend-hero">
-    <div><div class="frontend-eyebrow">PROJECT 37</div><h1>37工程维护</h1><p>配置版本维护参数，查看执行日志。</p></div>
-    <div class="frontend-hero-mark">37</div>
+    <h1>37工程维护</h1>
   </div>
   <section class="card project37-card" aria-labelledby="project37-title">
     <h2 id="project37-title">37版本维护</h2>
@@ -16,9 +15,11 @@
         <label>Unity 编辑器路径<input name="unity_editor" placeholder="可选：服务端 Unity.exe 或 macOS Unity.app 路径"></label>
       </div>
       <p class="muted">执行将删除两个仓库的未提交修改和未跟踪文件，并丢弃本地未推送提交。任务成功后可手动推送到远端。</p>
-      <button type="button" id="project37-save">保存参数</button>
-      <button type="button" id="project37-preflight">预检</button>
-      <button class="primary" type="button" id="project37-execute">执行</button>
+      <div class="execution-actions">
+        <button type="button" id="project37-save">保存参数</button>
+        <button type="button" id="project37-preflight">预检</button>
+        <button class="primary" type="button" id="project37-execute">执行</button>
+      </div>
     </form>
   </section>
   <section class="card project37-card" aria-labelledby="project37-log-title">
@@ -26,7 +27,7 @@
     <p id="project37-status" role="status">暂无任务</p>
     <button type="button" id="project37-continue" hidden>继续</button>
     <button type="button" id="project37-push" hidden>推送到远端</button>
-    <pre class="project37-log">暂无任务</pre>
+    <pre class="project37-log" tabindex="0" role="region" aria-labelledby="project37-log-title">暂无任务</pre>
     <section id="project37-conflicts" hidden><h3>冲突文件预览</h3><ul id="project37-conflict-list"></ul></section>
   </section>
 </div>

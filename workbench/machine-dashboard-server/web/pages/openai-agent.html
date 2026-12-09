@@ -1,19 +1,23 @@
 <h1>OpenAiAgent 管理</h1>
 <p class="muted">管理本地 Agent 网关并进行单轮对话。</p>
-<div class="card">
+<div class="settings-workspace">
+<section class="card" aria-labelledby="agent-gateway-title">
+  <h2 id="agent-gateway-title">网关服务</h2>
   <p>
     网关状态：
     <b id="agent-page-status"> 检查中... </b>
     · 端口
     <span id="agent-page-port"> 8765 </span>
   </p>
-  <button type="button" class="primary" id="agent-start">启动 Agent</button>
-  <button type="button" id="agent-stop">停止 Agent</button>
-  <button type="button" id="agent-cleanup">清理端口进程</button>
-  <p id="openai-agent-msg" class="muted"></p>
-</div>
-<div class="card">
-  <h2>单轮对话</h2>
+  <div class="execution-actions">
+    <button type="button" class="primary" id="agent-start">启动 Agent</button>
+    <button type="button" id="agent-stop">停止 Agent</button>
+    <button type="button" id="agent-cleanup">清理端口进程</button>
+  </div>
+  <p id="openai-agent-msg" class="muted" role="status"></p>
+</section>
+<section class="card" aria-labelledby="agent-chat-title">
+  <h2 id="agent-chat-title">单轮对话</h2>
   <label for="agent-chat-model"> 模型： </label>
   <select id="agent-chat-model">
     <option>gpt-5.6-sol</option>
@@ -26,15 +30,16 @@
     <option>gpt-6-luna</option>
     <option>gpt-6-astra</option>
   </select>
+  <label class="agent-input-label" for="agent-chat-input">消息</label>
   <textarea
     id="agent-chat-input"
     rows="5"
-    style="width: 100%"
+    class="agent-editor"
     placeholder="输入消息..."
-  >
-  </textarea>
+  ></textarea>
   <button type="button" class="primary" id="agent-chat-send">发送</button>
-  <p id="agent-chat-status" class="muted"></p>
-  <pre id="agent-chat-answer" class="agent-chat-answer"></pre>
+  <p id="agent-chat-status" class="muted" role="status"></p>
+  <pre id="agent-chat-answer" class="agent-chat-answer" tabindex="0" role="region" aria-label="Agent 回复"></pre>
+</section>
 </div>
 

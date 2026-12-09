@@ -1,2 +1,12 @@
-export function mount() { const form=document.querySelector("#login-form"); form?.addEventListener("submit",async e=>{e.preventDefault(); const msg=document.querySelector("#login-msg"); const r=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:document.querySelector("#login-username").value,password:document.querySelector("#login-password").value})}); const d=await r.json(); if(!r.ok||!d.ok){msg.textContent=d.error||"登录失败";return} location.href="/";}); document.querySelector("#register-link")?.addEventListener("click",()=>location.href="/register"); }
-export function unmount() {}
+import { bindAuthForm } from "../shared/auth-form.js";
+
+let scope;
+export function mount(root = document) {
+  scope = bindAuthForm(root.querySelector("#login-form"), root.querySelector("#login-msg"), {
+    url: "/api/auth/login",
+    pending: "正在登录…",
+    failure: "登录失败，请重试。",
+    onSuccess: () => { location.href = "/"; },
+  });
+}
+export function unmount() { scope?.dispose(); }

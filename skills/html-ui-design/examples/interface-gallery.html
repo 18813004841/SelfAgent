@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SelfAgent 界面类型示例</title>
+<style>
+:root{--bg:#f4f7fa;--surface:#fff;--ink:#152537;--muted:#465a70;--line:#ccd8e3;--accent:#194c9e;--soft:#e7f0fd;--danger:#a3202c;--ok:#145b40;--s4:4px;--s8:8px;--s12:12px;--s16:16px;--s24:24px;--s32:32px;color:var(--ink);font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;background:var(--bg)}
+*{box-sizing:border-box}body{margin:0}main{max-width:1120px;margin:auto;padding:var(--s32)}h1,h2,h3,p{margin:0}h1{font-size:32px}h2{font-size:20px}h3{font-size:20px}p,small{color:var(--muted)}header p{margin-top:var(--s8)}.catalog{display:grid;gap:var(--s24);margin-top:var(--s24)}.example{container-type:inline-size;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:var(--s24);overflow-wrap:anywhere}.example>h2{margin-bottom:var(--s16);color:var(--accent)}.demo{border:1px solid var(--line);border-radius:8px;background:#f8fafc;padding:var(--s16);position:relative}.demo h3+p{margin-top:var(--s8)}button,input,select{font:inherit;color:inherit;border:1px solid #75879b;border-radius:6px;background:white;min-height:40px;padding:var(--s8) var(--s12);max-width:100%}button{cursor:pointer}button.primary{color:#fff;background:var(--accent);border-color:var(--accent)}button.delete{color:white;background:var(--danger);border-color:var(--danger)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.bar,.actions,.toolbar,.top{display:flex;align-items:center;gap:var(--s8);flex-wrap:wrap}.bar{justify-content:space-between}.top{background:var(--soft);padding:var(--s12);border-radius:6px}.end{margin-inline-start:auto}.actions,.toolbar{margin-top:var(--s16)}.split{display:grid;grid-template-columns:minmax(130px,1fr) minmax(0,3fr);gap:var(--s16)}nav{background:var(--soft);padding:var(--s8);border-radius:6px}nav div{padding:var(--s8)}.shell{margin-top:var(--s12)}.shell p{margin:var(--s8) 0 var(--s16)}.selected{border-inline-start:3px solid var(--accent);background:#fff;font-weight:700;margin-top:var(--s4)}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:var(--s16);margin-top:var(--s16)}.tile{background:#fff;border:1px solid var(--line);border-radius:8px;padding:var(--s16);text-align:start;display:grid;gap:var(--s8)}.tile strong{font-size:26px}.note{margin-top:var(--s12)}.scroll{overflow:auto;margin-top:var(--s12);padding:2px}table{border-collapse:collapse;width:100%;min-width:400px;text-align:start;background:#fff}th,td{text-align:start;border-bottom:1px solid var(--line);padding:var(--s8) var(--s12)}thead{background:var(--soft)}#task-table{--row-height:48px}#task-table[data-density="compact"]{--row-height:40px}#task-table[data-density="touch"]{--row-height:56px}#task-table :is(td,th){height:var(--row-height);padding-block:var(--s4)}#task-table button{min-height:32px;padding-block:var(--s4)}#task-table[data-density="touch"] button{min-height:44px}.tag{display:inline-block;background:#e1f2eb;color:var(--ok);padding:var(--s4) var(--s8);border-radius:6px}.tag.warning{color:#774d00;background:#fff0cf}.error,.tag.danger{color:var(--danger)}.tag.danger{background:#fbe8ea}.field{display:grid;gap:var(--s4);margin-top:var(--s16);max-width:440px}.row{border-bottom:1px solid var(--line);padding:var(--s12) 0}.row small{display:block}.swatch{min-height:56px;border-radius:6px;background:#dbeafe;padding:var(--s12)}.swatch span{display:block;background:#1c4fa1;width:45%;height:22px;border-radius:4px}.swatch.dark{background:#182d44}.swatch.dark span{background:#68b6fa}.bubble{background:#eaf0f6;border-radius:8px;padding:var(--s8) var(--s12);width:fit-content;margin-top:var(--s8)}.bubble.user{background:var(--soft);margin-inline-start:auto}.chat-body input{flex:1;min-width:100px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#182938;color:#e7f3fa;border-radius:8px;padding:var(--s16);margin-bottom:0;font:14px/1.55 ui-monospace,monospace}progress{width:100%;max-width:300px;accent-color:var(--accent);margin-top:var(--s8)}.steps{padding-inline-start:var(--s32);margin-bottom:0}.steps li{padding:var(--s4)}.steps li span{margin-inline-start:var(--s8)}.tabs{display:flex;gap:var(--s8);margin:var(--s8) 0;border-bottom:1px solid var(--line)}.tabs button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0}.tabs [aria-selected=true]{color:var(--accent);border-bottom-color:currentColor;font-weight:700}details{margin-top:var(--s12);padding:var(--s8);border:1px solid var(--line);background:#fff}summary{cursor:pointer}details p{margin-top:var(--s8)}dialog{border:1px solid var(--line);border-radius:10px;padding:var(--s24);max-width:calc(100% - 32px);color:inherit}dialog::backdrop{background:#15253788}dialog.preview{position:relative;margin-top:var(--s12);max-width:100%}.signin{max-width:320px;margin:auto}.signin button,.signin p{margin-top:var(--s12)}.host{padding-top:var(--s16)}[aria-invalid=true]{border-color:var(--danger)}[hidden],#table-message:empty,#confirm-status:empty{display:none!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}body.capture main>header,body.capture .example:not(.captured){display:none}body.capture main{max-width:800px;padding:16px}body.capture .catalog{margin:0}@container(max-width:560px){.split{grid-template-columns:minmax(0,1fr)}button{min-height:44px}}@media(max-width:600px){main{padding:var(--s16)}.example{padding:var(--s12)}.demo{padding:var(--s12)}}
+</style>
+<main>
+  <header><h1>SelfAgent 界面类型示例</h1><p>本页使用模拟数据。任务列表支持切换密度和状态，也可体验标签页和删除确认。</p></header>
+  <div class="catalog">
+    <section class="example" id="ui-01">
+      <h2>全局导航与外壳</h2>
+      <div class="demo"><div class="top"><b>SelfAgent</b><button>工作台首页</button><span class="end">林舟 · 管理员</span></div><div class="split shell"><nav aria-label="主导航"><div>总览</div><div class="selected" aria-current="page">定时任务</div><div>系统设置</div></nav><div><h3>定时任务</h3><p>管理任务计划与运行记录。</p><button class="primary">新增任务</button></div></div></div>
+    </section>
+    <section class="example" id="ui-02">
+      <h2>功能入口与卡片</h2>
+      <div class="demo"><h3>管理工具</h3><div class="tiles"><button class="tile"><b>中央服务器管理</b><small>查看服务和已连接客户端</small><span>→</span></button><button class="tile"><b>Jenkins 管理</b><small>配置实例、账号与权限</small><span>→</span></button><button class="tile"><b>本地 Codex</b><small>连接 App Server 与管理任务</small><span>→</span></button></div></div>
+    </section>
+    <section class="example" id="ui-03">
+      <h2>总览与摘要</h2>
+      <div class="demo"><div class="bar"><h3>本机概览</h3><button>刷新状态</button></div><div class="tiles"><div class="tile"><small>内存使用率</small><strong>42%</strong></div><div class="tile"><small>待执行任务</small><strong>0</strong></div><div class="tile"><small>磁盘使用率</small><strong>不可用</strong></div></div><p class="note">更新于 10:42 · 磁盘指标暂时无法读取。</p></div>
+    </section>
+    <section class="example" id="ui-04">
+      <h2>列表、表格与历史</h2>
+      <div class="demo"><div class="bar"><h3>定时任务</h3><button class="primary">新增任务</button></div><div class="toolbar"><label>状态 <select id="filter"><option value="all">全部</option><option value="ok">已完成</option><option value="fail">失败</option></select></label><label>行距 <select id="density"><option value="standard">标准</option><option value="compact">紧凑</option><option value="touch">触控</option></select></label><label>示例状态 <select id="table-state"><option value="ready">已有数据</option><option value="loading">加载中</option><option value="empty">暂无任务</option><option value="error">读取失败</option></select></label></div><div class="scroll" tabindex="0" role="region" aria-label="定时任务表格"><table id="task-table"><thead><tr><th scope="col">任务</th><th scope="col">执行时间</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead><tbody><tr data-status="ok"><th scope="row">构建健康检查</th><td>每天 04:00</td><td><span class="tag">已完成</span></td><td><button aria-label="查看构建健康检查">查看</button></td></tr><tr data-status="ready"><th scope="row">编译报告汇总</th><td>每天 08:00</td><td>待执行</td><td><button aria-label="查看编译报告汇总">查看</button></td></tr></tbody></table></div><p id="table-message" role="status"></p><div class="bar"><small id="table-count">共 2 条任务</small><button id="table-reset" hidden>重置筛选</button></div></div>
+    </section>
+    <section class="example" id="ui-05">
+      <h2>查询、配置与编辑表单</h2>
+      <div class="demo"><h3>任务设置</h3><div class="field"><label for="task-title">任务名称</label><input id="task-title" value="每日构建检查"></div><div class="field"><label for="task-time">执行时间</label><input id="task-time" value="25:00" aria-invalid="true" aria-describedby="time-error"><small id="time-error" class="error">请输入 00:00 到 23:59 之间的时间。</small></div><div class="actions"><button class="primary">保存设置</button><button>取消</button></div></div>
+    </section>
+    <section class="example" id="ui-06">
+      <h2>服务状态与控制台</h2>
+      <div class="demo"><h3>服务控制</h3><div class="bar row"><div><b>中央服务器</b><small>端口 18765 · 10:42 更新</small></div><span class="tag">运行中</span><button>停止</button></div><div class="bar row"><div><b>本机客户端</b><small>最近一次检测失败</small></div><span class="tag warning">状态未知</span><button>重新检测</button></div></div>
+    </section>
+    <section class="example" id="ui-07">
+      <h2>主题与预览</h2>
+      <div class="demo"><h3>皮肤商城</h3><div class="tiles"><div class="tile"><div class="swatch light"><span></span></div><b>清雅浅色</b><button aria-pressed="true">使用中</button></div><div class="tile"><div class="swatch dark"><span></span></div><b>深海夜色</b><button aria-pressed="false">使用主题</button></div></div></div>
+    </section>
+    <section class="example" id="ui-08">
+      <h2>对话与会话工作区</h2>
+      <div class="demo"><div class="split chat"><nav aria-label="会话列表"><button>新建会话</button><div class="selected" aria-current="true">构建故障排查</div><div>机器状态检查</div></nav><div class="chat-body"><h3>构建故障排查</h3><p class="bubble user">帮我看最近一次构建。</p><p class="bubble">找到了构建 #128。正在整理失败日志。</p><div class="actions"><label class="sr" for="draft">消息</label><input id="draft" value="先看失败阶段"><button class="primary">发送</button></div></div></div></div>
+    </section>
+    <section class="example" id="ui-09">
+      <h2>日志、输出与结果</h2>
+      <div class="demo"><div class="bar"><h3>执行日志</h3><button>导出日志</button></div><p><span class="tag danger">执行失败</span> 构建 #128</p><pre tabindex="0" role="region" aria-label="日志输出">10:42:03  启动任务 build/KOA
+10:42:04  读取构建归档
+10:42:16  校验资源清单
+10:42:17  ERROR  缺少版本配置
+10:42:18  已保存失败证据</pre></div>
+    </section>
+    <section class="example" id="ui-10">
+      <h2>流程与任务进度</h2>
+      <div class="demo"><div class="bar"><h3>构建分析</h3><b>2 / 4</b></div><progress value="2" max="4" aria-label="步骤进度"></progress><ol class="steps"><li><b>读取输入</b><span class="tag">已完成</span></li><li><b>加载证据</b><span class="tag">已完成</span></li><li aria-current="step"><b>分析日志</b><span class="tag warning">进行中</span></li><li><b>保存报告</b><span>待处理</span></li></ol></div>
+    </section>
+    <section class="example" id="ui-11">
+      <h2>空态、错误与异步反馈</h2>
+      <div class="demo"><h3>任务反馈状态</h3><div class="tiles"><div class="tile"><small>空态</small><b>暂无定时任务</b><button class="primary">创建任务</button></div><div class="tile"><small>加载</small><b>正在读取任务…</b><progress aria-label="读取任务"></progress></div><div class="tile"><small>失败</small><b>暂时无法读取</b><button>重试</button></div></div></div>
+    </section>
+    <section class="example" id="ui-12">
+      <h2>标签、折叠与上下文详情</h2>
+      <div class="demo"><h3>任务详情</h3><div class="tabs" role="tablist" aria-label="任务详情"><button id="tab-config" role="tab" aria-controls="config" aria-selected="true">基本设置</button><button id="tab-runs" role="tab" aria-controls="runs" aria-selected="false" tabindex="-1">运行记录</button></div><div id="config" role="tabpanel" aria-labelledby="tab-config"><p>每天 04:00 自动执行。</p><details open><summary>高级设置</summary><p>最多重试 2 次，超时时间 30 分钟。</p></details></div><div id="runs" role="tabpanel" aria-labelledby="tab-runs" tabindex="0" hidden><p>最近执行成功 · 今天 04:00</p></div></div>
+    </section>
+    <section class="example" id="ui-13">
+      <h2>权限与矩阵</h2>
+      <div class="demo"><div class="bar"><h3>Jenkins 权限</h3><span>目标 · 测试实例</span></div><div class="scroll" tabindex="0" role="region" aria-label="Jenkins 权限矩阵"><table><thead><tr><th scope="col">角色</th><th scope="col">查看项目</th><th scope="col">执行构建</th><th scope="col">管理配置</th></tr></thead><tbody><tr><th scope="row">QA</th><td>✓ 继承</td><td><input type="checkbox" checked aria-label="QA 执行构建"></td><td>—</td></tr><tr><th scope="row">管理员</th><td>✓ 已授权</td><td>✓ 已授权</td><td>✓ 已授权</td></tr></tbody></table></div><p class="note">未提交更改：QA · 执行构建</p><button class="primary">审阅变更</button></div>
+    </section>
+    <section class="example" id="ui-14">
+      <h2>确认、弹窗和危险操作</h2>
+      <div class="demo"><h3>运行记录</h3><p>删除操作需要确认。</p><button id="open-confirm">删除记录</button><dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-copy"><h3 id="confirm-title">删除构建 #128？</h3><p id="confirm-copy">这条记录及其日志将被永久删除。</p><form method="dialog" class="actions"><button autofocus>取消</button><button class="delete" value="confirm">确认删除</button></form></dialog><p id="confirm-status" role="status"></p></div>
+    </section>
+    <section class="example" id="ui-15">
+      <h2>登录、注册和账户</h2>
+      <div class="demo"><div class="signin"><h3>工作台登录</h3><div class="field"><label for="name">用户名</label><input id="name" autocomplete="username" value="linzhou"></div><div class="field"><label for="pass">密码</label><input id="pass" type="password" autocomplete="current-password" aria-describedby="auth-message"></div><p id="auth-message" class="error">密码错误，请重新输入。</p><button class="primary">登录</button></div></div>
+    </section>
+    <section class="example" id="ui-16">
+      <h2>宿主插件与集成状态</h2>
+      <div class="demo"><div class="top"><b>SelfAgent 插件</b><span class="end">v1.0 · 示例</span></div><div class="host"><h3>无法连接宿主</h3><p>请在 Codex 中重新打开插件，然后重试。</p><div class="actions"><button class="primary">重试连接</button><button>返回功能中心</button></div></div></div>
+    </section>
+  </div>
+</main>
+<script>
+const filter=document.getElementById("filter");
+const density=document.getElementById("density");
+const state=document.getElementById("table-state");
+const table=document.getElementById("task-table");
+const message=document.getElementById("table-message");
+const reset=document.getElementById("table-reset");
+function renderTable(){
+  const ready=state.value==="ready";
+  let count=0;
+  table.dataset.density=density.value;
+  for(const row of table.tBodies[0].rows){
+    row.hidden=!ready||(filter.value!=="all"&&filter.value!==row.dataset.status);
+    if(!row.hidden)count++;
+  }
+  table.hidden=!count;
+  document.getElementById("table-count").textContent=count?"共 "+count+" 条任务":"";
+  message.textContent=ready?(count?"":"没有符合筛选条件的任务。"):({loading:"正在加载任务…",empty:"暂无定时任务。",error:"任务列表读取失败，请重试。"}[state.value]);
+  reset.hidden=Boolean(count)||state.value==="loading"||state.value==="empty";
+  reset.textContent=state.value==="error"?"重试":"重置筛选";
+}
+for(const control of [filter,density,state])control.addEventListener("change",renderTable);
+if(window.matchMedia("(max-width: 600px), (pointer: coarse)").matches)density.value="touch";
+reset.addEventListener("click",()=>{filter.value="all";state.value="ready";renderTable();(reset.hidden?filter:reset).focus();});
+renderTable();
+const tabs=[...document.querySelectorAll('[role="tab"]')];
+for(const [index,tab] of tabs.entries()){
+  tab.addEventListener("click",()=>{
+    for(const item of tabs){
+      const active=item===tab;
+      item.tabIndex=active?0:-1;
+      item.setAttribute("aria-selected",String(active));
+      document.getElementById(item.getAttribute("aria-controls")).hidden=!active;
+    }
+  });
+  tab.addEventListener("keydown",event=>{
+    const next=({ArrowLeft:1-index,ArrowRight:1-index,Home:0,End:1})[event.key];
+    if(next===undefined)return;
+    event.preventDefault();
+    tab.tabIndex=-1;
+    tabs[next].tabIndex=0;
+    tabs[next].focus();
+  });
+}
+const dialog=document.getElementById("confirm");
+const trigger=document.getElementById("open-confirm");
+trigger.addEventListener("click",()=>{dialog.returnValue="";dialog.showModal();});
+dialog.addEventListener("close",()=>{
+  document.getElementById("confirm-status").textContent=dialog.returnValue==="confirm"?"已确认删除（示例）。":"已取消。";
+  trigger.focus();
+});
+const params=new URLSearchParams(location.search);
+const requested=params.get("illustration");
+const example=requested&&document.getElementById("ui-"+requested);
+if(example){
+  document.body.classList.add("capture");
+  example.classList.add("captured");
+  if(requested==="14"){dialog.classList.add("preview");dialog.open=true;}
+  if(requested==="04"&&params.has("state")){
+    const value=params.get("state");
+    if(value==="filtered")filter.value="fail";
+    else if([...state.options].some(option=>option.value===value))state.value=value;
+    renderTable();
+  }
+}
+</script>
+</html>

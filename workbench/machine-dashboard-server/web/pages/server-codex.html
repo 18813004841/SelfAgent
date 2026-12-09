@@ -1,5 +1,8 @@
 <section class="server-codex" aria-label="服务器功能维护">
-  <button type="button" data-page="intelligent-maintenance">智能维护 · 维护历史</button>
+  <div class="utility-toolbar">
+    <h1>服务器功能维护</h1>
+    <button type="button" data-page="intelligent-maintenance">智能维护历史</button>
+  </div>
   <div class="card server-codex-layout">
     <aside class="session-panel">
       <button type="button" class="primary new-session" id="server-codex-new" disabled>新建会话</button>
@@ -28,7 +31,7 @@
           <p class="muted">工作目录为 machine-dashboard-server。修改完成后可从顶栏重启服务器验证。</p>
         </div>
       </header>
-      <div id="server-codex-messages" class="chat-messages" role="log" aria-label="会话消息"></div>
+      <div id="server-codex-messages" class="chat-messages" role="log" aria-label="会话消息" tabindex="0"></div>
       <p id="server-codex-status" class="server-codex-status muted" role="status">正在加载会话…</p>
       <form id="server-codex-form" class="chat-composer">
         <textarea id="server-codex-input" aria-label="维护请求" placeholder="描述要修改或排查的服务器功能" rows="3" maxlength="32000" required disabled></textarea>

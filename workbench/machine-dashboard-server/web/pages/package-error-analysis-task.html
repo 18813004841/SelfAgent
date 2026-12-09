@@ -1,16 +1,16 @@
 <div class="analysis-detail">
-  <div class="detail-header"><div><div class="frontend-eyebrow">ERROR ANALYSIS TASK</div><h1 id="analysis-detail-title">报错分析任务</h1></div><span id="analysis-detail-status" class="analysis-status">待提交</span></div>
+  <div class="detail-header"><h1 id="analysis-detail-title">报错分析任务</h1><span id="analysis-detail-status" class="analysis-status" role="status">待提交</span></div>
   <div class="analysis-workspace">
     <section class="analysis-left card">
-      <div class="section-kicker">ANALYSIS INPUT</div><h2>错误信息</h2><p class="muted">粘贴打包日志或描述问题，提交后查看实时分析过程。</p>
-      <textarea id="analysis-input" rows="3" placeholder="例如：Gradle assembleRelease 失败，Execution failed for task ':app:mergeReleaseResources'..."></textarea>
+      <h2 id="analysis-input-title">错误信息</h2><p class="muted">粘贴打包日志或描述问题，提交后查看实时分析过程。</p>
+      <textarea id="analysis-input" aria-labelledby="analysis-input-title" rows="3" placeholder="例如：Gradle assembleRelease 失败，Execution failed for task ':app:mergeReleaseResources'..."></textarea>
       <pre id="analysis-report" class="analysis-report" hidden></pre>
       <dl id="analysis-parsed" class="analysis-result-facts" hidden></dl>
-      <div class="analysis-actions"><button class="primary" id="run-analysis">开始分析 <span>↗</span></button><span id="analysis-message" class="muted"></span></div>
+      <div class="analysis-actions"><button type="button" class="primary" id="run-analysis">开始分析</button><span id="analysis-message" class="muted" role="status"></span></div>
       <div class="analysis-output-divider"></div>
-      <div class="section-kicker">LIVE OUTPUT</div><div class="output-heading"><h2>输出结果</h2><span id="analysis-output-state">等待输入</span></div>
+      <div class="output-heading"><h2>输出结果</h2><span id="analysis-output-state">等待输入</span></div>
       <div id="analysis-log-disclosure" class="analysis-fold">
-        <button type="button" class="analysis-fold-title" aria-expanded="true">分析过程日志</button>
+        <button type="button" class="analysis-fold-title" aria-expanded="true" aria-controls="analysis-log">分析过程日志</button>
         <pre id="analysis-log" class="analysis-log analysis-fold-body" tabindex="0" aria-label="实时分析日志">提交后将显示日志定位、失败阶段和分析结果。</pre>
       </div>
       <section id="analysis-result" class="analysis-result" aria-label="失败分析结果" hidden>
@@ -20,7 +20,7 @@
         </dl>
         <div class="analysis-evidence-card">
           <div id="analysis-evidence" class="analysis-fold">
-            <button type="button" class="analysis-fold-title" aria-expanded="true">失败证据</button>
+            <button type="button" class="analysis-fold-title" aria-expanded="true" aria-controls="analysis-evidence-log">失败证据</button>
             <pre id="analysis-evidence-log" class="analysis-fold-body" tabindex="0" aria-label="完整失败证据"></pre>
           </div>
         </div>
@@ -29,22 +29,21 @@
         </dl>
       </section>
       <section id="analysis-chat" class="analysis-chat" aria-label="继续分析">
-        <div class="section-kicker">FOLLOW UP</div>
-        <h2>继续提问</h2>
+        <h2 id="analysis-chat-title">继续提问</h2>
         <p class="muted">基于这次分析的 Codex 会话和本地日志继续追问。</p>
         <div id="analysis-chat-disclosure" class="analysis-fold">
-          <button type="button" class="analysis-fold-title" aria-expanded="true">追问内容</button>
+          <button type="button" class="analysis-fold-title" aria-expanded="true" aria-controls="analysis-chat-log">追问内容</button>
           <div id="analysis-chat-log" class="analysis-chat-log analysis-fold-body" aria-live="polite"></div>
         </div>
-        <textarea id="analysis-chat-input" rows="2" placeholder="例如：这个报错对应哪一个脚本，应该先改哪里？"></textarea>
+        <textarea id="analysis-chat-input" aria-labelledby="analysis-chat-title" rows="2" placeholder="例如：这个报错对应哪一个脚本，应该先改哪里？"></textarea>
         <div class="analysis-actions"><button type="button" class="primary" id="analysis-chat-send">发送</button><button type="button" id="pause-analysis" hidden>暂停提问</button><span id="analysis-chat-message" class="muted"></span></div>
       </section>
     </section>
-    <aside class="analysis-progress card"><div class="section-kicker">REAL PIPELINE</div>
+    <aside class="analysis-progress card">
       <details id="analysis-flow-disclosure" class="analysis-flow-disclosure" open>
         <summary class="analysis-flow-toggle" aria-label="折叠分析流程"></summary>
         <div class="progress-title"><span class="analysis-flow-heading">分析流程</span><span id="progress-percent">0%</span></div>
-      <div class="analysis-flow" role="group" aria-label="打包报错分析流程图">
+      <div class="analysis-flow" tabindex="0" role="region" aria-label="打包报错分析流程图">
         <svg class="flow-links" viewBox="0 0 600 540" preserveAspectRatio="none" aria-hidden="true">
           <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
           <path data-edge="parse-archive" d="M300 65 V105" />

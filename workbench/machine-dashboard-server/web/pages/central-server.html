@@ -1,14 +1,49 @@
 <div class="central-page">
   <div class="central-page-heading"><div><h1>中央服务器管理</h1><p class="muted">管理中央服务器、本机客户端及远程机器。</p></div></div>
   <section class="central-services" aria-label="服务进程">
-    <article class="central-service-card"><div class="service-icon">▣</div><div class="service-copy"><h2>中央服务器 <span class="status-dot"></span><b id="central-server-status">检查中...</b></h2><p>端口 <strong id="central-server-port">18765</strong></p></div><div class="service-actions"><button type="button" id="central-server-start">▶ 启动服务器</button><button type="button" class="primary" id="central-server-stop">■ 关闭服务器</button></div></article>
-    <article class="central-service-card"><div class="service-icon">▱</div><div class="service-copy"><h2>本机客户端 <span class="status-dot"></span><b id="central-client-status">检查中...</b></h2><p>连接地址 <strong id="central-client-address">未配置</strong></p></div><div class="service-actions"><button type="button" id="central-client-start">▶ 启动客户端</button><button type="button" class="primary" id="central-client-stop">■ 关闭客户端</button></div></article>
+    <article class="central-service-card">
+      <div class="service-icon" aria-hidden="true">▣</div>
+      <div class="service-copy">
+        <h2>中央服务器 <span class="status-dot" aria-hidden="true"></span><b id="central-server-status">检查中...</b></h2>
+        <p>端口 <strong id="central-server-port">18765</strong></p>
+      </div>
+      <div class="service-actions">
+        <button type="button" id="central-server-start">启动服务器</button>
+        <button type="button" class="primary" id="central-server-stop">关闭服务器</button>
+      </div>
+      <p id="central-server-msg" class="central-message muted" role="status"></p>
+    </article>
+    <article class="central-service-card">
+      <div class="service-icon" aria-hidden="true">▱</div>
+      <div class="service-copy">
+        <h2>本机客户端 <span class="status-dot" aria-hidden="true"></span><b id="central-client-status">检查中...</b></h2>
+        <p>连接地址 <strong id="central-client-address">未配置</strong></p>
+      </div>
+      <div class="service-actions">
+        <button type="button" id="central-client-start">启动客户端</button>
+        <button type="button" class="primary" id="central-client-stop">关闭客户端</button>
+      </div>
+      <p id="central-client-msg" class="central-message muted" role="status"></p>
+    </article>
   </section>
-  <p id="central-server-msg" class="central-message muted"></p><p id="central-client-msg" class="central-message muted"></p>
-<section class="central-client-tools card"><details><summary>客户端安装与连接配置</summary><p>连接地址由工作台服务端提供，启动时获取。</p><p>本地文件：<b id="central-client-files">检查中...</b></p><p class="muted" id="central-client-dir"></p><button type="button" id="central-client-open">📁 打开目录</button><button type="button" id="central-client-download">下载客户端</button><span id="central-client-update" class="muted" role="status"></span></details></section>
+  <section class="central-client-tools card">
+    <details>
+      <summary>客户端安装与连接配置</summary>
+      <div class="client-tools-content">
+        <p>连接地址由工作台服务端提供，启动时获取。</p>
+        <p>本地文件：<b id="central-client-files">检查中...</b></p>
+        <p class="muted" id="central-client-dir"></p>
+        <div class="client-tools-actions">
+          <button type="button" id="central-client-open">打开目录</button>
+          <button type="button" id="central-client-download">下载客户端</button>
+        </div>
+        <p id="central-client-update" class="muted" role="status"></p>
+      </div>
+    </details>
+  </section>
   <section class="central-assistant card"><header class="assistant-header"><div class="assistant-mark">✦</div><div><h2>机器管理助手</h2><p>基于 AI 的机器运维助手，支持机器状态查询、故障排查、资源检查、远程操作等。</p></div></header><div class="assistant-layout">
     <aside class="session-panel"><button class="primary new-session" id="central-ai-new">＋ 新建会话</button><h3>会话列表</h3><div id="central-ai-sessions" class="session-list"></div></aside>
-    <main class="chat-panel"><div class="chat-heading"><h2 id="central-ai-title">构建机故障排查</h2><button type="button" class="danger" id="central-ai-close">⊠ 结束会话</button></div><div id="central-ai-messages" class="chat-messages"></div><form id="central-ai-form" class="chat-composer"><span class="attach">⌕</span><input id="central-ai-input" autocomplete="off" placeholder="输入你的指令或问题，例如：检查机器状态、查看日志等..."/><button type="submit" class="primary">➤ 发送</button></form></main>
+    <section class="chat-panel" aria-labelledby="central-ai-title"><div class="chat-heading"><h2 id="central-ai-title">构建机故障排查</h2><button type="button" class="danger" id="central-ai-close">结束会话</button></div><div id="central-ai-messages" class="chat-messages" role="log" aria-label="机器管理助手消息" tabindex="0"></div><form id="central-ai-form" class="chat-composer"><input id="central-ai-input" aria-label="给机器管理助手的消息" autocomplete="off" placeholder="例如：检查机器状态"/><button type="submit" class="primary">发送</button></form></section>
     <aside class="context-panel"><div class="context-card"><h2>▱ 已连接客户端 <span id="central-worker-count">(0)</span></h2><div id="central-workers" tabindex="0" aria-label="客户端列表"></div></div></aside>
   </div></section>
 

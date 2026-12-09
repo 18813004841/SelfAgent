@@ -7,13 +7,12 @@
   </p>
   <button type="button" class="primary" id="scheduler-start">启动调度器</button>
   <button type="button" id="scheduler-stop">关闭调度器</button>
-  <p id="scheduler-msg" class="muted"></p>
+  <p id="scheduler-msg" class="muted" role="status"></p>
 </div>
-<section class="schedule-board">
-  <div class="section-heading">
-    <h2>任务列表</h2>
+<section class="schedule-board card" aria-labelledby="schedule-list-title">
+  <div class="utility-toolbar">
+    <h2 id="schedule-list-title">任务列表</h2>
     <button type="button" id="schedule-add">新增任务</button>
-    <span class="muted"> 点击任务卡片查看详情 </span>
   </div>
   <div id="schedule-create" class="card" hidden>
     <label>
@@ -30,10 +29,34 @@
     </label>
     <button type="button" class="primary" id="schedule-save">创建</button>
     <button type="button" id="schedule-cancel">取消</button>
-    <span id="schedule-create-msg" class="muted"> </span>
+    <span id="schedule-create-msg" class="muted" role="status"></span>
+  </div>
+  <div class="table-toolbar">
+    <label for="schedule-search">任务名称 <input id="schedule-search" type="search" autocomplete="off"></label>
+    <label for="schedule-density">行距
+      <select id="schedule-density">
+        <option value="auto">跟随设备</option>
+        <option value="compact">紧凑</option>
+        <option value="standard">标准</option>
+        <option value="touch">触控</option>
+      </select>
+    </label>
   </div>
   <div id="schedule-list">
-    <div id="other-schedules" class="schedule-grid"></div>
+    <p id="schedule-list-status" role="status">正在加载任务…</p>
+    <button type="button" id="schedule-retry" hidden>重试</button>
+    <button type="button" id="schedule-clear" hidden>清除筛选</button>
+    <div id="schedule-table-region" class="data-table-scroll" role="region" aria-labelledby="schedule-list-title" tabindex="0" hidden>
+      <p class="schedule-scroll-hint">横向滑动查看行操作。</p>
+      <table id="schedule-table" class="data-table schedule-table" aria-labelledby="schedule-list-title">
+        <thead><tr><th scope="col">任务</th><th scope="col">执行计划</th><th scope="col">上次结果</th><th scope="col">操作</th></tr></thead>
+        <tbody id="other-schedules"></tbody>
+      </table>
+    </div>
+    <nav id="schedule-pagination" class="table-pagination" aria-label="任务列表分页" hidden>
+      <button type="button" id="schedule-prev">上一页</button>
+      <span id="schedule-page" role="status"></span>
+      <button type="button" id="schedule-next">下一页</button>
+    </nav>
   </div>
 </section>
-<div id="schedule-detail"></div>

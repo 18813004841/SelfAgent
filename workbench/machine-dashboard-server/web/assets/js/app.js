@@ -58,7 +58,7 @@ function lacksModule(page) {
   if (!currentUser) return false;
   if (page === "users") return !currentUser.is_admin || !currentUser.modules?.includes("manage");
   if (["server-codex", "intelligent-maintenance"].includes(page)) return !currentUser.is_admin;
-  const aliases = {"project-37-maintenance": "server-maintenance", "package-error-analysis": "frontend", "package-error-analysis-task": "frontend", "skin-store": "store", "local-codex-task": "local-codex"};
+  const aliases = {"project-37-maintenance": "server-maintenance", "package-error-analysis": "frontend", "package-error-analysis-task": "frontend", "skin-store": "store", "local-codex-task": "local-codex", "test-scheduler": "scheduler"};
   if (["home", "profile", "jenkins", "login"].includes(page)) return false;
   const module = aliases[page] || page;
   if (Array.isArray(currentUser.modules)) return !currentUser.modules.includes(module);
@@ -77,6 +77,7 @@ function applyPermissions(root = document) {
 }
 let activeModule;
 let navigation = 0;
+let entrance;
 const pageHistory = [];
 let restoringHistory = false;
 function updateBackButton() {
@@ -100,6 +101,7 @@ export async function load(page, options = {}) {
   }
   updateBackButton();
   const version = ++navigation;
+  entrance?.cancel();
   activeModule?.unmount();
   activeModule = undefined;
   const content = document.querySelector("#content");
@@ -117,8 +119,19 @@ export async function load(page, options = {}) {
     if (empty) empty.hidden = Boolean(content.querySelector(".home-card"));
     document.querySelector("#home-entry").hidden = !currentUser || name === "home";
     document.querySelector("#title").textContent = pageTitles[name];
+    document.title = `${pageTitles[name]} · SelfAgent 工作台`;
+    if (options.moveFocus) {
+      content.focus({ preventScroll: true });
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        entrance = content.animate(
+          [{ opacity: 0.65, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
+          { duration: 200, easing: "ease-out" },
+        );
+      }
+    }
     activeModule = module;
     await module?.mount(content, new URLSearchParams(query));
+    if (version !== navigation) return;
     applyPermissions(content);
   } catch (error) {
     if (version !== navigation) return;
@@ -145,13 +158,13 @@ document.querySelector("#page-back").onclick = () => {
   pageHistory.pop();
   const previous = pageHistory[pageHistory.length - 1] || "home";
   restoringHistory = true;
-  load(previous, { fromHistory: true }).finally(() => { restoringHistory = false; updateBackButton(); });
+  load(previous, { fromHistory: true, moveFocus: true }).finally(() => { restoringHistory = false; updateBackButton(); });
 };
 window.addEventListener("popstate", () => {});
-window.addEventListener("workbench:navigate", (event) => load(event.detail));
+window.addEventListener("workbench:navigate", (event) => load(event.detail, { moveFocus: true }));
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-page]");
-  if (button && !lacksModule(button.dataset.page)) load(button.dataset.page);
+  if (button && !lacksModule(button.dataset.page)) load(button.dataset.page, { moveFocus: true });
 });
 document.querySelector("#collapse").onclick = () => {
   const sidebar = document.querySelector(".sidebar");

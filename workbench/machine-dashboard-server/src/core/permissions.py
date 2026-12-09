@@ -34,6 +34,8 @@ def module_for_path(path):
             return "manage"
         if page in {"store", "skin-store"}:
             return "store"
+        if page == "test-scheduler":
+            return "scheduler"
         # Codex task detail is part of the local-codex feature.  It is a
         # separate page fragment, but must use the same module permission as
         # the task list; otherwise opening a task is rejected with 403.

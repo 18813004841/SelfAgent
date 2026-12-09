@@ -1,17 +1,25 @@
 <h1>设置</h1>
-<div class="card">
-  <h2>本地文件保存目录</h2>
-  <p class="muted">这是正在浏览工作台的这台电脑上的目录，不是中央服务器所在机器的目录。</p>
-  <div class="settings-actions">
-    <input id="storage" class="settings-storage" readonly />
-    <button type="button" id="load-storage" class="primary">选择目录</button>
-    <button type="button" id="reset-storage">使用默认目录</button>
-    <button type="button" id="check-local-agent">检查本机服务</button>
-  </div>
-  <p id="msg" class="muted"></p>
-  <p id="local-agent-help" class="muted" hidden></p>
-  <p><strong>本机客户端版本：</strong><span id="local-agent-version">检查中...</span></p>
-  <p><a id="local-agent-download" class="button-link" href="/api/local-agent/download" download>下载本机客户端组件</a> <span id="local-agent-update-help" class="muted">（首次安装请解压后运行 setup-client.ps1）</span></p>
+<div class="settings-workspace">
+  <section class="card" aria-labelledby="storage-title">
+    <h2 id="storage-title">本地文件保存目录</h2>
+    <p id="storage-hint" class="muted">文件保存在当前浏览工作台的电脑上。</p>
+    <input id="storage" class="settings-storage" aria-labelledby="storage-title" aria-describedby="storage-hint" readonly>
+    <div class="settings-actions">
+      <button type="button" id="load-storage" class="primary">选择目录</button>
+      <button type="button" id="reset-storage">使用默认目录</button>
+    </div>
+    <p id="msg" class="muted" role="status">正在读取本地设置…</p>
+  </section>
+  <section class="card" aria-labelledby="local-agent-title">
+    <h2 id="local-agent-title">本机客户端</h2>
+    <p role="status"><strong>版本：</strong><span id="local-agent-version">检查中…</span></p>
+    <p id="local-agent-help" class="muted" hidden></p>
+    <div class="settings-actions">
+      <button type="button" id="check-local-agent">检查本机服务</button>
+      <a id="local-agent-download" class="button-link" href="/api/local-agent/download" download>下载本机客户端组件</a>
+    </div>
+    <p id="local-agent-update-help" class="muted">首次安装请解压后运行 setup-client.ps1。</p>
+  </section>
 </div>
 
-<button type="button" class="card settings-users" data-page="users"><h2>用户管理</h2><p class="muted">管理用户与功能权限</p></button>
+<button type="button" class="card settings-users" data-page="users"><strong>用户管理</strong><br><span class="muted">管理用户与功能权限</span></button>

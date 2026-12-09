@@ -1,1 +1,15 @@
-<div class="card auth-card"><h1>注册账号</h1><form id="register-form"><label>用户名<input id="register-username" autocomplete="username" minlength="3" maxlength="64" required></label><label>显示名<input id="register-display"></label><label>密码<input id="register-password" type="password" minlength="6" autocomplete="new-password" required></label><button class="primary" type="submit">注册</button><button type="button" id="back-login">返回登录</button><p id="register-msg" class="muted"></p></form></div>
+<section class="card auth-card" aria-labelledby="register-title">
+  <h1 id="register-title">注册账号</h1>
+  <form id="register-form">
+    <label for="register-username">用户名</label>
+    <input id="register-username" name="username" autocomplete="username" minlength="3" maxlength="64" required>
+    <label for="register-display">显示名（选填）</label>
+    <input id="register-display" name="display_name" autocomplete="nickname">
+    <label for="register-password">密码</label>
+    <input id="register-password" name="password" type="password" minlength="6" autocomplete="new-password" aria-describedby="register-password-hint" required>
+    <small id="register-password-hint" class="muted">至少 6 个字符。</small>
+    <p id="register-msg" class="auth-status" role="status"></p>
+    <button class="primary" type="submit">注册</button>
+  </form>
+  <a class="auth-link" id="back-login" href="/login">返回登录</a>
+</section>

@@ -3,10 +3,16 @@ let scope;
 const fetch = (...args) => scope.fetch(...args);
 const setInterval = (...args) => scope.setInterval(...args);
 async function initTestScheduler() {
+  const message = document.getElementById("test-message");
+  const taskId = window.__selectedTaskId;
+  if (!taskId) {
+    message.textContent = "请从定时任务列表打开一条测试任务。";
+    return;
+  }
   async function refresh() {
     try {
       const r = await fetch(
-        "/api/schedules/" + encodeURIComponent(window.__selectedTaskId),
+        "/api/schedules/" + encodeURIComponent(taskId),
         { cache: "no-store" },
       );
       const d = await r.json();
@@ -38,8 +44,9 @@ async function initTestScheduler() {
               (x.output || x.error || ""),
           )
           .join("\n") || "暂无执行记录";
+      message.textContent = "";
     } catch (e) {
-      document.getElementById("test-runs").textContent = e.message;
+      message.textContent = `读取失败：${e.message}`;
     }
   }
   await refresh();

@@ -1,7 +1,7 @@
 <section class="review-workspace">
   <header class="review-header">
-    <div><span class="review-eyebrow">代码检查任务</span><h1>Unity 代码每日检查</h1><span id="review-last-success" class="review-success">上次运行：暂无</span></div>
-    <div class="review-header-actions"><span id="review-result" class="review-result">执行结果：未执行</span><button type="button" id="review-run" class="primary">立即执行</button><button type="button" id="review-stop">停止</button></div>
+    <div><h1>Unity 代码每日检查</h1><span id="review-last-success" class="review-success">上次运行：暂无</span></div>
+    <div class="review-header-actions"><span id="review-result" class="review-result" role="status">执行结果：未执行</span><button type="button" id="review-run" class="primary">立即执行</button><button type="button" id="review-stop">停止</button></div>
   </header>
   <div class="review-main">
     <aside class="review-config"><h2>检查配置</h2><p class="review-label">任务定时 · <b id="review-time">每天 04:00</b></p>
@@ -13,6 +13,6 @@
       <label class="review-toggle"><input type="checkbox" id="review-extra-rules" />允许 Skill 以外的规则检查</label>
       <div class="review-config-actions"><button type="button" id="review-save">保存配置</button><button type="button" id="review-export">导出执行报告</button><button type="button" id="review-clear-history">清空历史</button></div><span id="review-config-msg" hidden></span>
     </aside>
-    <section class="review-log-panel"><div class="review-log-heading"><h2>实时执行日志</h2><span>自动滚动</span></div><pre class="task-log" id="review-log">本次还没有执行日志</pre></section>
+    <section class="review-log-panel"><div class="review-log-heading"><h2 id="review-log-title">实时执行日志</h2><span>自动滚动</span></div><pre class="task-log" id="review-log" tabindex="0" role="region" aria-labelledby="review-log-title">本次还没有执行日志</pre></section>
   </div>
 </section>

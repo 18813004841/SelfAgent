@@ -1,20 +1,12 @@
-<div class="card">
-<h2 id="test-name">测试任务</h2>
-  <p>
-    执行时间：
-    <b id="test-time"> </b>
-  </p>
-  <p>
-    任务状态：
-    <b id="test-status"> </b>
-  </p>
-  <p>
-    执行进度：
-    <b id="test-progress"> 0/10 </b>
-  </p>
-</div>
-<div class="card">
-  <h3>执行记录</h3>
-  <pre id="test-runs"></pre>
-</div>
+<h1 id="test-name">测试任务</h1>
+<dl class="stats overview-metrics">
+  <div class="card"><dt>执行时间</dt><dd id="test-time">—</dd></div>
+  <div class="card"><dt>任务状态</dt><dd id="test-status">—</dd></div>
+  <div class="card"><dt>执行进度</dt><dd id="test-progress">—</dd></div>
+</dl>
+<section class="card" aria-labelledby="test-runs-title">
+  <h2 id="test-runs-title">执行记录</h2>
+  <p id="test-message" class="muted" role="status">正在读取任务…</p>
+  <pre id="test-runs" class="task-log" tabindex="0" role="region" aria-labelledby="test-runs-title"></pre>
+</section>
 
