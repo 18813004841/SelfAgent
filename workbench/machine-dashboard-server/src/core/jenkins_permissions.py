@@ -2,15 +2,14 @@
 import base64
 import hashlib
 import json
-import os
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from core import storage
-from core.jenkins import NoRedirect, url_for
-from core.settings import get_user_settings_path
+from core.jenkins import NoRedirect, url_for, require_approved
+from core.jenkins_account import credentials as _credentials
 
 # Input is JSON/base64 encoded before embedding; it is never evaluated as Groovy source.
 _SCRIPT = r'''
@@ -153,34 +152,13 @@ println('WORKBENCH_JSON:' + JsonOutput.toJson(result))
 '''
 
 
-def _credentials():
-    path = get_user_settings_path()
-    config = {}
-    if path.exists():
-        try:
-            config = json.loads(path.read_text(encoding='utf-8-sig'))
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            raise ValueError('无法读取 Jenkins 本地配置，请检查配置文件格式和权限') from None
-        if not isinstance(config, dict):
-            raise ValueError('服务端配置必须为 JSON 对象')
-        config = config.get('jenkins_management', {})
-        if not isinstance(config, dict):
-            raise ValueError('jenkins_management 必须为 JSON 对象')
-    user = os.environ.get('JENKINS_MANAGEMENT_USERNAME', config.get('username', 'koa'))
-    password = os.environ.get('JENKINS_MANAGEMENT_PASSWORD', config.get('password'))
-    if not isinstance(user, str) or not user.strip():
-        raise ValueError('Jenkins 管理账号不能为空')
-    if not isinstance(password, str) or not password:
-        raise ValueError('请填写服务端配置 jenkins_management.password，或设置 JENKINS_MANAGEMENT_PASSWORD')
-    return user.strip(), password
-
-
 def _targets():
     with closing(storage.connect()) as db:
         return {row['ip']: dict(row) for row in db.execute('SELECT ip, scheme, port FROM jenkins_servers')}
 
 
 def _execute(item, payload):
+    require_approved(url_for(item['ip'], item['scheme'], item['port']))
     user, password = _credentials()
     payload['admin'] = user
     base = url_for(item['ip'], item['scheme'], item['port'])

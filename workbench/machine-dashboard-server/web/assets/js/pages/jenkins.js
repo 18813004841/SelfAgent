@@ -1,8 +1,74 @@
 import { mountPermissions } from "./jenkins-permissions.js";
 import { mountBuildChat } from "./jenkins-cards.js";
-import { element, labels } from "./jenkins-card-fields.js";
+import { button, element, labels } from "./jenkins-card-fields.js";
 import { createPageScope } from "../shared/page-scope.js";
 let scope;
+
+function mountAccount(request) {
+  const heading = document.querySelector("#jenkins-list-heading");
+  const dialog = element("dialog"), form = element("form");
+  dialog.id = "jenkins-account";
+  dialog.setAttribute("aria-labelledby", "jenkins-account-title");
+  const title = element("h2", "Jenkins 账号配置");
+  title.id = "jenkins-account-title";
+  const nameLabel = element("label", "Jenkins 账号"), passwordLabel = element("label", "密码");
+  const username = element("input"), password = element("input");
+  username.autocomplete = "off";
+  username.required = true;
+  username.maxLength = 128;
+  password.type = "password";
+  password.autocomplete = "new-password";
+  password.maxLength = 4096;
+  nameLabel.append(username);
+  passwordLabel.append(password);
+  const status = element("p");
+  status.setAttribute("role", "status");
+  const actions = element("div", "", "account-actions");
+  const save = element("button", "保存配置", "primary");
+  save.type = "submit";
+  actions.append(button("关闭", () => dialog.close()), save);
+  form.append(title, element("p", "所有已确认的 Jenkins 实例共用此账号。保存后，后续操作立即使用新配置。", "muted"),
+    nameLabel, passwordLabel, status, actions);
+  dialog.append(form);
+  let busy = false, account;
+  function updatePassword() {
+    password.required = !account?.configured || username.value.trim() !== account.username;
+    password.placeholder = password.required ? "请输入密码" : "已配置，留空保留原密码";
+  }
+  username.oninput = updatePassword;
+  async function sync(saving) {
+    if (busy) return;
+    busy = true;
+    username.disabled = password.disabled = save.disabled = true;
+    status.textContent = saving ? "正在保存…" : "正在读取…";
+    try {
+      const data = await request("/api/jenkins/account", saving ? {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({username:username.value.trim(), password:password.value})
+      } : {cache:"no-store"});
+      account = data.account;
+      username.value = account.username;
+      updatePassword();
+      status.textContent = saving ? "已保存，后续请求将使用此账号。" :
+        !account.configured ? "尚未配置密码" : account.managed ? "服务账号已配置" : "当前使用原服务端配置，保存后优先使用此处的账号。";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      busy = false;
+      password.value = "";
+      username.disabled = password.disabled = save.disabled = !account;
+    }
+  }
+  form.onsubmit = event => { event.preventDefault(); sync(true); };
+  dialog.onclose = () => { password.value = ""; };
+  heading.append(button("账号配置", () => {
+    if (busy) return;
+    account = null;
+    form.reset();
+    dialog.showModal();
+    sync(false);
+  }), dialog);
+}
 
 const states = {QUEUED:"排队中", RUNNING:"构建中", SUCCESS:"成功", FAILURE:"失败",
   ABORTED:"已中止", CANCELLED:"已取消", UNSTABLE:"不稳定", NOT_BUILT:"未构建", UNKNOWN:"暂无法查询"};
@@ -109,7 +175,10 @@ export async function mount() {
         pollBuilds();
         scope.setInterval(pollBuilds, 10000);
       }
-      if (session.user?.is_admin) mountPermissions(scope);
+      if (session.user?.is_admin) {
+        if (session.user.modules?.includes("manage")) mountAccount(request);
+        mountPermissions(scope);
+      }
     } catch { users.hidden = true; }
   }
   function renderTargets(items) {

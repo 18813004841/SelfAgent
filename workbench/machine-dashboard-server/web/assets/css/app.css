@@ -1693,6 +1693,14 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .codex-images + button:has(~ :disabled:is(textarea,input)) { opacity:.5; cursor:not-allowed; }
 
 /* Jenkins build conversation */
+#jenkins-list-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+#jenkins-list-heading h2 { margin: 0 auto 0 0; }
+#jenkins-account { box-sizing: border-box; width: min(460px, 94vw); max-height: 90dvh; padding: 24px; border-radius: 14px; border: 1px solid var(--color-border); background: var(--color-surface); color: inherit; }
+#jenkins-account::backdrop { background: rgb(12 28 48 / 45%); }
+#jenkins-account form, #jenkins-account label { display: grid; gap: 12px; min-width: 0; }
+#jenkins-account input { box-sizing: border-box; width: 100%; min-width: 0; }
+#jenkins-account :is(h2,p) { margin: 0; }
+#jenkins-account .account-actions { display: flex; justify-content: flex-end; gap: 8px; }
 #bc-history { width: min(900px, 94vw); max-height: 85dvh; margin: auto; box-sizing: border-box; padding: clamp(14px, 3vw, 26px); color: inherit; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 14px; box-shadow: 0 18px 60px #10203533; }
 #bc-history[open] { display: flex; flex-direction: column; }
 #bc-history::backdrop { background: rgb(12 28 48 / 45%); }

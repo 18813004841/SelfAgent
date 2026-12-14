@@ -200,6 +200,11 @@ class CardTests(unittest.TestCase):
 
 
 class SubmissionTests(unittest.TestCase):
+    def setUp(self):
+        legacy = patch.object(cards.jenkins_account, 'configured', return_value=False)
+        legacy.start()
+        self.addCleanup(legacy.stop)
+
     @patch.dict(os.environ, {}, clear=True)
     @patch('core.jenkins_cards.jenkins_permissions._credentials', return_value=('demo', 'pass'))
     @patch('core.jenkins_cards.request.build_opener')

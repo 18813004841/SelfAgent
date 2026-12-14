@@ -50,11 +50,21 @@ def _json_request(url, token="", method="GET", payload=None, extra_headers=None)
 def resolve_jenkins(info: dict[str, Any]) -> dict[str, Any]:
     """Read Jenkins build parameters when credentials are configured; never log credentials."""
     url = info.get("jenkins_url")
-    if not url or os.environ.get("JENKINS_USERNAME") is None or os.environ.get("JENKINS_API_TOKEN") is None:
+    if not url:
         return {}
-    import base64
-    auth = base64.b64encode(f"{os.environ['JENKINS_USERNAME']}:{os.environ['JENKINS_API_TOKEN']}".encode()).decode()
-    response = _json_request(url.rstrip("/") + "/api/json?tree=number,actions[parameters[name,value]],builtOn", extra_headers={"Authorization": f"Basic {auth}"})
+    from core import jenkins_account, jenkins_cards
+    query = '/api/json?tree=number,actions[parameters[name,value]],builtOn'
+    if jenkins_account.configured():
+        base, job, number = jenkins_cards.target(url)
+        if not number:
+            return {}
+        response = jenkins_cards.exchange(base, job + number + query)
+    elif os.environ.get("JENKINS_USERNAME") and os.environ.get("JENKINS_API_TOKEN"):
+        import base64
+        auth = base64.b64encode(f"{os.environ['JENKINS_USERNAME']}:{os.environ['JENKINS_API_TOKEN']}".encode()).decode()
+        response = _json_request(url.rstrip("/") + query, extra_headers={"Authorization": f"Basic {auth}"})
+    else:
+        return {}
     params = {}
     for action in response.get("actions", []):
         for item in action.get("parameters", []) or []:
@@ -74,7 +84,7 @@ def resolve_jenkins(info: dict[str, Any]) -> dict[str, Any]:
 
 def parse_input(text: str) -> dict[str, Any]:
     result: dict[str, Any] = {"raw": text}
-    url = re.search(r"https?://[^\s)]+", text)
+    url = re.search(r"https?://[^\s]+", text)
     if url: result["jenkins_url"] = url.group(0).rstrip("\\)]},.;")
     field_aliases = {
         "target_ip": ("target_ip", "Jenkins IP", "JenkinsIP"),

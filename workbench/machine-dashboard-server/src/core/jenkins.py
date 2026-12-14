@@ -1,4 +1,5 @@
 """Jenkins configuration and bounded service status detection."""
+import base64
 import ipaddress
 import json
 import sqlite3
@@ -7,7 +8,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from core import storage
+from core import jenkins_account, storage
 from core.central_connections import get_connections
 
 
@@ -35,8 +36,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def require_approved(base):
+    with closing(storage.connect()) as db:
+        approved = db.execute('SELECT ip,scheme,port FROM jenkins_servers WHERE ip NOT IN '
+                              '(SELECT ip FROM jenkins_pending_build_hosts)')
+        if base not in {url_for(**dict(row)) for row in approved}:
+            raise ValueError('请由工作台管理员核对并重新保存 Jenkins 地址后再使用管理账号')
+
+
 def last_completed(body):
-    """Read one registered Jenkins job anonymously; never forward credentials."""
+    """Read one approved job through the server account."""
     ip = body.get('ip')
     job = body.get('job')
     if not isinstance(ip, str) or not isinstance(job, str):
@@ -54,10 +63,14 @@ def last_completed(body):
         raise ValueError('该 Jenkins 未登记')
     item = dict(row)
     path = ''.join('job/' + urllib.parse.quote(p, safe='') + '/' for p in parts)
-    url = url_for(item['ip'], item['scheme'], item['port']) + path + 'lastCompletedBuild/api/json?tree=number,result'
-    opener = urllib.request.build_opener(NoRedirect)
+    base = url_for(**item)
+    require_approved(base)
+    username, password = jenkins_account.credentials()
+    auth = base64.b64encode(f'{username}:{password}'.encode()).decode()
+    url = base + path + 'lastCompletedBuild/api/json?tree=number,result'
+    opener = urllib.request.build_opener(NoRedirect, urllib.request.ProxyHandler({}))
     try:
-        with opener.open(urllib.request.Request(url, method='GET'), timeout=5) as response:
+        with opener.open(urllib.request.Request(url, headers={'Authorization': 'Basic ' + auth}), timeout=5) as response:
             raw = response.read(65537)
         if len(raw) > 65536:
             raise RuntimeError('Jenkins 响应过大')
@@ -68,7 +81,7 @@ def last_completed(body):
         return {'number': number, 'result': result}
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
-            raise RuntimeError('Jenkins 拒绝匿名读取，请使用 Jenkins 原页面登录查看') from None
+            raise RuntimeError('Jenkins 拒绝访问，请联系管理员检查服务账号权限') from None
         if exc.code == 404:
             raise RuntimeError('任务或已完成构建不存在，或 Jenkins 未授权访问') from None
         raise RuntimeError(f'Jenkins 返回 HTTP {exc.code}') from None

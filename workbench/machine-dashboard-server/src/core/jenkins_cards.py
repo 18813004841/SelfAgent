@@ -10,8 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from urllib import error, parse, request
 
-from core import jenkins_permissions, storage
-from core.jenkins import NoRedirect, url_for
+from core import jenkins_account, jenkins_permissions, storage
+from core.jenkins import NoRedirect, url_for, require_approved
 
 SECRET = re.compile(r'password|passwd|secret|credential|token|private.?key|api.?key|密码|密钥|口令', re.I)
 KINDS = {'StringParameterDefinition': 'string', 'BooleanParameterDefinition': 'boolean',
@@ -48,18 +48,13 @@ def exchange(base, url, values=None, *, stopping=False):
     if not url.startswith(base):
         raise ValueError('Jenkins 请求地址与登记地址不符')
     user, token = os.getenv('JENKINS_BUILD_USERNAME'), os.getenv('JENKINS_BUILD_TOKEN')
-    dedicated = bool(user or token or os.getenv('JENKINS_BUILD_HOSTS'))
+    dedicated = bool(user or token or os.getenv('JENKINS_BUILD_HOSTS')) and not jenkins_account.configured()
     if dedicated:
         hosts = os.getenv('JENKINS_BUILD_HOSTS', '').split(',')
         if not user or not token or parse.urlsplit(base).netloc not in [h.strip() for h in hosts]:
             raise ValueError('请检查构建账号、API Token 和 JENKINS_BUILD_HOSTS 中的 IP:端口')
     else:
-        with closing(storage.connect()) as db:
-            approved = db.execute(
-                'SELECT ip,scheme,port FROM jenkins_servers WHERE ip NOT IN '
-                '(SELECT ip FROM jenkins_pending_build_hosts)')
-            if base not in {url_for(**dict(row)) for row in approved}:
-                raise ValueError('请由工作台管理员核对并重新保存 Jenkins 地址后再使用管理账号')
+        require_approved(base)
         user, token = jenkins_permissions._credentials()
     headers = {'Authorization': 'Basic ' + base64.b64encode(f'{user}:{token}'.encode()).decode()}
     data = None if values is None else parse.urlencode(values).encode()

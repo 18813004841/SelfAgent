@@ -16,6 +16,18 @@ from package_error_analysis import pipeline
 
 
 class AnalysisGraphTests(unittest.TestCase):
+    def test_jenkins_account_for_build_link(self):
+        url = 'http://127.0.0.1:8080/view/v/job/(Advanced)%20Demo/6630/'
+        info = pipeline.parse_input(url)
+        base = 'http://127.0.0.1:8080/'
+        self.assertEqual(info['jenkins_url'], url)
+        with patch('core.jenkins_account.configured', return_value=True), \
+             patch('core.jenkins_cards.target', return_value=(base, base + 'job/demo/', '6630')) as target, \
+             patch('core.jenkins_cards.exchange', return_value={'number': 6630}) as exchange:
+            self.assertEqual(pipeline.resolve_jenkins(info)['build_number'], '6630')
+            target.assert_called_once_with(url)
+            self.assertTrue(exchange.call_args.args[1].startswith(base + 'job/demo/6630/api/json?'))
+
     def test_archive_diagnostics_list_paths_and_defaults(self):
         task = {"id": "test", "events": []}
         with patch.object(pipeline, "_save"), patch.object(Path, "resolve", side_effect=FileNotFoundError), \

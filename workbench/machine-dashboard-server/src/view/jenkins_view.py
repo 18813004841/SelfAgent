@@ -8,6 +8,29 @@ from core import jenkins
 logger = get_logger('jenkins', 'jenkins')
 
 
+@router.route('GET', '/api/jenkins/account')
+@router.route('POST', '/api/jenkins/account')
+def account_view(ctx):
+    from core import jenkins_account
+    user = ctx.request.current_user
+    if not user.get('is_admin'):
+        ctx.request.send_json(403, {'ok': False, 'error': '仅管理员可管理 Jenkins 服务账号'})
+        return True
+    try:
+        if ctx.method == 'POST':
+            if not isinstance(ctx.body, dict) or ctx.request.headers.get_content_type() != 'application/json':
+                raise ValueError('请使用 JSON 提交账号配置')
+            account = jenkins_account.save(ctx.body)
+            logger.info('jenkins.account.saved user=%s', user.get('id'))
+        else:
+            account = jenkins_account.describe()
+        ctx.request.send_json(200, {'ok': True, 'account': account})
+    except ValueError as exc:
+        logger.warning('jenkins.account.failed user=%s', user.get('id'))
+        ctx.request.send_json(400, {'ok': False, 'error': str(exc)})
+    return True
+
+
 @router.route('GET', '/api/jenkins/cards', '/api/jenkins/cards/history', '/api/jenkins/cards/progress')
 @router.route('POST', '/api/jenkins/cards/import', '/api/jenkins/cards/save', '/api/jenkins/cards/run',
               '/api/jenkins/cards/stop')
