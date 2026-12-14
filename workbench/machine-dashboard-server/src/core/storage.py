@@ -94,6 +94,17 @@ def connect():
     CREATE TABLE IF NOT EXISTS jenkins_servers (
       ip TEXT PRIMARY KEY, scheme TEXT NOT NULL, port INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS jenkins_pending_build_hosts (
+      ip TEXT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS jenkins_build_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL,
+      card_id TEXT NOT NULL, card_name TEXT NOT NULL, mode TEXT NOT NULL,
+      job TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
+    CREATE TABLE IF NOT EXISTS jenkins_build_cards (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL, payload TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS jenkins_permission_profiles (
       ip TEXT PRIMARY KEY, strategy TEXT NOT NULL, profiles_json TEXT NOT NULL
     );
@@ -185,6 +196,10 @@ def connect():
     # 为任务进度和取消操作增加字段；已有安装启动时自动获得新字段。
     migrate_roles = "role" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}
     for statement in (
+        "ALTER TABLE jenkins_build_history ADD COLUMN queue_id INTEGER",
+        "ALTER TABLE jenkins_build_history ADD COLUMN build_number INTEGER",
+        "ALTER TABLE jenkins_build_history ADD COLUMN result TEXT",
+        "ALTER TABLE jenkins_build_history ADD COLUMN finished_at INTEGER",
         "ALTER TABLE intelligent_maintenance ADD COLUMN files_json TEXT NOT NULL DEFAULT '[]'",
         "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'",
         "ALTER TABLE schedules ADD COLUMN task_type TEXT NOT NULL DEFAULT 'scheduled'",

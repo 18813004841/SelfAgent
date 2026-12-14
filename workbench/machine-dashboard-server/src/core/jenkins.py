@@ -112,9 +112,10 @@ def list_servers(center_port):
     return items
 
 
-def save(body):
+def save(body, *, admin=False):
     ip, scheme, port = normalize(body)
     old_ip = body.get('old_ip')
+    changed = True
     try:
         with closing(storage.connect()) as db, db:
             if old_ip is None:
@@ -128,8 +129,14 @@ def save(body):
                 cursor = db.execute('UPDATE jenkins_servers SET ip=?, scheme=?, port=? WHERE ip=?', (ip, scheme, port, old_ip))
                 if cursor.rowcount == 0:
                     raise ValueError('Jenkins 条目不存在')
-                if previous and (old_ip != ip or previous['scheme'] != scheme or previous['port'] != port):
+                changed = old_ip != ip or previous['scheme'] != scheme or previous['port'] != port
+                if changed:
                     db.execute('DELETE FROM jenkins_permission_profiles WHERE ip=?', (old_ip,))
+                    db.execute('DELETE FROM jenkins_pending_build_hosts WHERE ip=?', (old_ip,))
+            if admin:
+                db.execute('DELETE FROM jenkins_pending_build_hosts WHERE ip=?', (ip,))
+            elif changed:
+                db.execute('INSERT OR IGNORE INTO jenkins_pending_build_hosts(ip) VALUES (?)', (ip,))
     except sqlite3.IntegrityError:
         raise ValueError('该 IP 已存在') from None
 
@@ -143,3 +150,4 @@ def delete(body):
         if db.execute('DELETE FROM jenkins_servers WHERE ip=?', (ip,)).rowcount == 0:
             raise ValueError('Jenkins 条目不存在')
         db.execute('DELETE FROM jenkins_permission_profiles WHERE ip=?', (ip,))
+        db.execute('DELETE FROM jenkins_pending_build_hosts WHERE ip=?', (ip,))

@@ -30,7 +30,7 @@ def module_for_path(path):
         # 用户中心属于登录后的基础账号功能，不依赖业务模块权限。
         if page == "profile":
             return None
-        if page in {"jenkins", "jenkins-koa"}:
+        if page in {"jenkins", "jenkins-koa", "jenkins-card-editor"}:
             return "manage"
         if page in {"store", "skin-store"}:
             return "store"

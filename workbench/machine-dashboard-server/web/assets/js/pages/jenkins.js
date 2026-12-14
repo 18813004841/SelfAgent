@@ -1,6 +1,42 @@
 import { mountPermissions } from "./jenkins-permissions.js";
+import { mountBuildChat } from "./jenkins-cards.js";
+import { element, labels } from "./jenkins-card-fields.js";
 import { createPageScope } from "../shared/page-scope.js";
 let scope;
+
+const states = {QUEUED:"排队中", RUNNING:"构建中", SUCCESS:"成功", FAILURE:"失败",
+  ABORTED:"已中止", CANCELLED:"已取消", UNSTABLE:"不稳定", NOT_BUILT:"未构建", UNKNOWN:"暂无法查询"};
+
+function buildRow(item, user, pending, stop) {
+  const row = element("div", "", "jenkins-build");
+  row.dataset.state = item.state;
+  const link = element("a", item.build_number ? "#" + item.build_number : "查看任务");
+  link.href = item.job + (item.build_number ? item.build_number + "/" : "");
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  const submitted = new Date(item.submitted_at);
+  const time = element("time", submitted.toLocaleTimeString("zh-CN", {hour:"2-digit", minute:"2-digit"}));
+  time.title = submitted.toLocaleString("zh-CN");
+  row.append(element("strong", item.card_name), element("span", labels[item.mode]),
+    element("span", item.username), time, link, element("b", states[item.state] || item.state));
+  if (item.state === "RUNNING") {
+    const bar = element("progress");
+    bar.max = 100;
+    bar.setAttribute("aria-label", item.card_name + " 预计构建进度");
+    if (item.percent != null) bar.value = item.percent;
+    const elapsed = Math.floor(item.elapsed / 60) + "分" + item.elapsed % 60 + "秒";
+    row.append(bar, element("span", (item.percent == null ? "" : "约 " + item.percent + "% · ") + elapsed));
+  }
+  if (["QUEUED", "RUNNING"].includes(item.state) && (user?.is_admin || user?.username === item.username)) {
+    const title = item.state === "QUEUED" ? "取消排队" : "停止构建";
+    const action = element("button", pending ? "处理中…" : title, "jenkins-stop");
+    action.type = "button";
+    action.disabled = pending;
+    action.onclick = () => stop(item, title);
+    row.append(action);
+  }
+  return row;
+}
 
 export async function mount() {
   scope = createPageScope();
@@ -10,6 +46,53 @@ export async function mount() {
     message = document.querySelector("#jenkins-message"), list = document.querySelector("#jenkins-list"),
     status = document.querySelector("#jenkins-list-status"), title = document.querySelector("#jenkins-form-title");
   let editing = null, refreshing = false, refreshAgain = false, busy = false;
+  let builds = [], polling = false, pollAgain = false;
+  let currentUser;
+  const stopping = new Set();
+  const stopStatus = document.querySelector("#jenkins-stop-status");
+  async function stopBuild(item, title) {
+    const target = item.build_number ? "#" + item.build_number : "队列 #" + item.queue_id;
+    const description = [item.card_name, labels[item.mode], target, item.username].join(" · ");
+    if (stopping.has(item.id) || !window.confirm(`确定要${title}吗？\n${description}\n${new URL(item.job).host}`)) return;
+    stopping.add(item.id);
+    stopStatus.textContent = "";
+    paintBuilds();
+    try {
+      const data = await request("/api/jenkins/cards/stop", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({id:item.id, state:item.state})
+      });
+      stopStatus.textContent = description + " · " + data.message;
+    } catch (error) {
+      stopStatus.textContent = description + " · " + error.message;
+    } finally {
+      await pollBuilds();
+      stopping.delete(item.id);
+      paintBuilds();
+    }
+  }
+  function paintBuilds() {
+    for (const slot of list.querySelectorAll(".jenkins-builds")) {
+      const matches = builds.filter(item => item.job.startsWith(slot.dataset.base));
+      slot.replaceChildren(...matches.map(item => buildRow(item, currentUser, stopping.has(item.id), stopBuild)));
+    }
+  }
+  async function pollBuilds() {
+    if (polling) { pollAgain = true; return; }
+    polling = true;
+    const notice = document.querySelector("#jenkins-progress-status");
+    try {
+      const data = await request("/api/jenkins/cards/progress", {cache:"no-store"});
+      builds = data.items;
+      paintBuilds();
+      notice.textContent = "";
+    } catch (error) {
+      notice.textContent = "构建进度未更新：" + error.message;
+    } finally {
+      polling = false;
+      if (pollAgain) { pollAgain = false; pollBuilds(); }
+    }
+  }
   const users = document.querySelector("#jenkins-users"), targets = document.querySelector("#jenkins-register-targets"),
     registerForm = document.querySelector("#jenkins-register-form"), registerMessage = document.querySelector("#jenkins-register-message"),
     registerResults = document.querySelector("#jenkins-register-results"), registerSubmit = document.querySelector("#jenkins-register-submit");
@@ -17,9 +100,15 @@ export async function mount() {
   async function initUsers() {
     try {
       const session = await request("/api/auth/session", {cache:"no-store"});
+      currentUser = session.user;
       users.hidden = false;
       document.querySelector("#jenkins-permissions-tab").hidden = !session.user?.is_admin;
       document.querySelectorAll("[data-jenkins-manage]").forEach(section => { section.hidden = !session.user?.modules?.includes("manage"); });
+      if (session.user?.modules?.includes("manage")) {
+        mountBuildChat(request, pollBuilds);
+        pollBuilds();
+        scope.setInterval(pollBuilds, 10000);
+      }
       if (session.user?.is_admin) mountPermissions(scope);
     } catch { users.hidden = true; }
   }
@@ -82,7 +171,11 @@ export async function mount() {
         finally { busy = false; remove.disabled = false; save.disabled = false; }
       };
       link.append(name, info); row.append(link, edit, remove); list.append(row);
+      const slot = element("div", "", "jenkins-builds");
+      slot.dataset.base = item.url;
+      list.append(slot);
     }
+    paintBuilds();
   }
   async function refresh() {
     if (refreshing) { refreshAgain = true; return; }

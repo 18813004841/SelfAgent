@@ -1,10 +1,53 @@
 """Jenkins management routes."""
 import sys
+from urllib.parse import parse_qs, urlsplit
 from . import router
 from .logging import get_logger
 from core import jenkins
 
 logger = get_logger('jenkins', 'jenkins')
+
+
+@router.route('GET', '/api/jenkins/cards', '/api/jenkins/cards/history', '/api/jenkins/cards/progress')
+@router.route('POST', '/api/jenkins/cards/import', '/api/jenkins/cards/save', '/api/jenkins/cards/run',
+              '/api/jenkins/cards/stop')
+def cards_view(ctx):
+    from core import jenkins_cards
+    from core.permissions import role_at_least
+    action = ctx.path.rsplit('/', 1)[-1]
+    user = ctx.request.current_user
+    editable = role_at_least(user, 'developer') or user.get('is_admin', False)
+    if action in ('import', 'save') and not editable:
+        ctx.request.send_json(403, {'ok': False, 'error': '仅开发者及管理员可编辑打包卡片'})
+        return True
+    try:
+        if not isinstance(ctx.body, dict):
+            raise ValueError('请提交 JSON 对象')
+        if action == 'cards':
+            data = dict(cards=jenkins_cards.cards(), editable=editable)
+        elif action == 'progress':
+            data = dict(items=jenkins_cards.progress())
+        elif action == 'history':
+            query = parse_qs(urlsplit(ctx.request.path).query, keep_blank_values=True)
+            data = jenkins_cards.history(query.get('before', [None])[0])
+        elif action == 'import':
+            data = dict(mode=jenkins_cards.inspect_job(ctx.body.get('url')))
+        elif action == 'save':
+            data = dict(cards=jenkins_cards.save(ctx.body))
+        elif action == 'stop':
+            data = jenkins_cards.stop(ctx.body, user)
+        else:
+            data = jenkins_cards.run(ctx.body, user['username'])
+            if data.get('warning'):
+                logger.warning('jenkins.cards.history.failed user=%s card=%s', user.get('id'), ctx.body.get('id'))
+        logger.info('jenkins.cards.end action=%s user=%s card=%s', action, user.get('id'), ctx.body.get('id'))
+        ctx.request.send_json(200, dict(ok=True, **data))
+    except PermissionError as exc:
+        ctx.request.send_json(403, dict(ok=False, error=str(exc)))
+    except (ValueError, RuntimeError) as exc:
+        logger.warning('jenkins.cards.failed action=%s user=%s', action, user.get('id'))
+        ctx.request.send_json(400 if isinstance(exc, ValueError) else 409, dict(ok=False, error=str(exc)))
+    return True
 
 @router.route('POST', '/api/jenkins/last-completed')
 def last_completed_view(ctx):
@@ -29,7 +72,10 @@ def change_view(ctx):
     action = 'delete' if ctx.path.endswith('/delete') else 'save'
     logger.info('jenkins.%s.begin', action)
     try:
-        getattr(jenkins, action)(ctx.body)
+        if action == 'save':
+            jenkins.save(ctx.body, admin=bool(ctx.request.current_user.get('is_admin')))
+        else:
+            jenkins.delete(ctx.body)
     except Exception:
         logger.warning('jenkins.%s.failed', action)
         raise

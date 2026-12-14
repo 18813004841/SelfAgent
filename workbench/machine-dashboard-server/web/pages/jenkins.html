@@ -1,4 +1,32 @@
 <h1>Jenkins 管理</h1>
+<section class="card build-chat" id="build-chat" data-jenkins-manage hidden>
+  <div class="bc-row">
+    <h2>智能打包</h2>
+    <button type="button" id="bc-history-open" aria-haspopup="dialog" aria-controls="bc-history">构建历史</button>
+  </div>
+  <div id="bc-thread" role="log" aria-label="打包对话"></div>
+  <div class="bc-row" id="bc-list"></div>
+  <form id="bc-ask" class="bc-row">
+    <input id="bc-query" required aria-label="打包需求" placeholder="例如，帮我打一个 37 包" autocomplete="off">
+    <button type="submit" class="primary">发送</button>
+  </form>
+  <div id="bc-panel"></div>
+  <div id="bc-status" role="status"></div>
+</section>
+<dialog class="build-chat" id="bc-history" aria-labelledby="bc-history-title">
+  <div class="bc-row">
+    <h2 id="bc-history-title">构建历史</h2>
+    <button type="button" id="bc-refresh">刷新</button>
+    <button type="button" id="bc-history-close" autofocus>关闭</button>
+  </div>
+  <p class="muted">仅记录工作台已提交的构建，执行结果请查看 Jenkins 任务。</p>
+  <div class="bc-record bc-head" aria-hidden="true">
+    <span>工作台用户</span><span>构建卡片</span><span>模式</span><span>提交时间</span><span>操作</span>
+  </div>
+  <div id="bc-records"></div>
+  <p role="status" id="bc-history-status"></p>
+  <button type="button" id="bc-more" hidden>加载更早记录</button>
+</dialog>
 <p class="muted">管理 Jenkins 地址，查看服务与中央服务器连接状态。</p>
 <section class="card" data-jenkins-manage hidden>
   <h2 id="jenkins-form-title">添加 Jenkins</h2>
@@ -13,6 +41,8 @@
 </section>
 <section class="card" data-jenkins-manage hidden>
   <h2>Jenkins 列表</h2>
+  <div id="jenkins-progress-status" role="status"></div>
+  <div id="jenkins-stop-status" role="status"></div>
   <p id="jenkins-list-status" role="status">加载中...</p>
   <div id="jenkins-list"></div>
 </section>

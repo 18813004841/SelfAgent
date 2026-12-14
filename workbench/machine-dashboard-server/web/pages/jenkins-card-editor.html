@@ -1,0 +1,35 @@
+<div class="build-chat bc-editor">
+  <header class="bc-row">
+    <button id="ce-back" type="button">← Jenkins 管理</button>
+    <h1 id="ce-title">新建卡片</h1>
+  </header>
+  <div id="ce-status" role="status">正在加载卡片…</div>
+  <form id="ce-form" hidden>
+    <section class="card">
+      <h2>卡片信息</h2>
+      <div class="bc-grid">
+        <label>卡片名称<input id="ce-name" required placeholder="37包"></label>
+        <label>别名（逗号分隔）<input id="ce-aliases" placeholder="37渠道，三七包"></label>
+      </div>
+    </section>
+    <section class="card">
+      <h2>构建来源</h2>
+      <div class="bc-row" id="ce-modes"></div>
+      <div class="bc-row">
+        <input id="ce-url" aria-label="Jenkins 构建地址" placeholder="粘贴 Jenkins 历史构建或任务地址">
+        <button type="button" id="ce-import">录入</button>
+      </div>
+      <p class="muted" id="ce-note"></p>
+    </section>
+    <section class="card" id="ce-params" hidden>
+      <h2>默认参数</h2>
+      <p class="muted">勾选「需确认」可将参数显示在卡片上。勾选「可为空」允许留空提交。请勿保存敏感信息。</p>
+      <div id="ce-fields"></div>
+    </section>
+    <footer class="bc-row">
+      <span id="ce-summary" role="status"></span>
+      <button type="button" id="ce-cancel">取消</button>
+      <button type="submit" id="ce-save" class="primary">保存卡片</button>
+    </footer>
+  </form>
+</div>

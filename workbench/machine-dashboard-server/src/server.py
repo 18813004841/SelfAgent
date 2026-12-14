@@ -202,6 +202,9 @@ class Handler(BaseHTTPRequestHandler):
         if (path in {"/pages/server-codex.html", "/pages/intelligent-maintenance.html"} or path.startswith("/api/server-maintenance/codex/") or path.startswith("/api/server-maintenance/intelligent")) and not user["is_admin"]:
             self.send_json(403, {"ok": False, "code": "forbidden", "error": "仅管理员可维护服务器功能"})
             return False
+        if path == "/pages/jenkins-card-editor.html" and not role_at_least(user, "developer"):
+            self.send_json(403, {"ok": False, "error": "仅开发者及管理员可配置打包卡片"})
+            return False
         self.current_user = user
         return user
 

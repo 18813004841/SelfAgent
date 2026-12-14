@@ -15,6 +15,7 @@ const pageTitles = {
   "skin-store": "皮肤商城",
   manage: "管理",
   jenkins: "Jenkins 管理",
+  "jenkins-card-editor": "打包卡片配置",
   "central-server": "中央服务器管理",
   "openai-agent": "OpenAiAgent 管理",
   "local-codex": "本地 Codex",
@@ -41,6 +42,7 @@ const pageModules = {
   settings: () => import("./pages/settings.js"),
   manage: () => import("./pages/manage.js"),
   jenkins: () => import("./pages/jenkins.js"),
+  "jenkins-card-editor": () => import("./pages/jenkins-card-editor.js"),
   "central-server": () => import("./pages/central-server.js"),
   "openai-agent": () => import("./pages/openai-agent.js"),
   "local-codex": () => import("./pages/local-codex.js"),
@@ -58,6 +60,8 @@ const maintenancePages = new Set(["local-codex", "local-codex-task", "openai-age
 const maintenanceMessage = "维护中....";
 function lacksModule(page) {
   if (!currentUser) return false;
+  if (page === "jenkins-card-editor") return !currentUser.modules?.includes("manage") ||
+    !(currentUser.is_admin || levels[currentUser.role] >= levels.developer);
   if (page === "users") return !currentUser.is_admin || !currentUser.modules?.includes("manage");
   if (["server-codex", "intelligent-maintenance"].includes(page)) return !currentUser.is_admin;
   const aliases = {"project-37-maintenance": "server-maintenance", "package-error-analysis": "frontend", "package-error-analysis-task": "frontend", "skin-store": "store", "local-codex-task": "local-codex", "test-scheduler": "scheduler"};
@@ -102,6 +106,7 @@ export async function load(page, options = {}) {
   const name = parts[0];
   const query = parts[1] || "";
   if (!(name in pageTitles)) return;
+  if (name === "jenkins-card-editor" && lacksModule(name)) return;
   if (maintenancePages.has(name)) {
     window.alert(maintenanceMessage);
     return;
