@@ -70,6 +70,9 @@ function applyPermissions(root = document) {
   root.querySelectorAll("[data-page]").forEach(el => {
     if (lacksModule(el.dataset.page)) el.remove();
   });
+  root.querySelectorAll(".home-zone").forEach(zone => {
+    if (!zone.querySelector(".home-card")) zone.remove();
+  });
   if (level < 2) {
     root.querySelectorAll("#scheduler-start, #scheduler-stop, #schedule-add, #schedule-create, #review-save, #review-run, #review-stop, #review-clear-history, #review-choose, #review-skill-add, .review-skill-row button, [data-delete], .schedule-delete").forEach(el => { el.hidden = true; });
     root.querySelectorAll(".review-bar input, .review-skill input, .review-skill select").forEach(el => { el.disabled = true; });
@@ -176,6 +179,4 @@ document.querySelector("#collapse").onclick = () => {
     : "‹";
 };
 boot().catch(()=>load("login"));
-
-
 

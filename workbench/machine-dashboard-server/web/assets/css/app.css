@@ -1254,7 +1254,8 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .home-heading { margin:16px 0 44px; border-left:5px solid var(--color-primary); padding-left:22px; }
 .home-heading h1 { margin:0; font-size:36px; line-height:1.25; }
 .home-heading p { margin:8px 0 0; color:var(--color-text-muted); font-size:17px; }
-.workbench-home > h2 { margin:0 0 20px; font-size:20px; }
+.home-zone { margin:0 0 28px; }
+.home-zone h2 { margin:0 0 14px; font-size:18px; }
 .home-grid { display:grid; grid-template-columns:repeat(auto-fill, 210px); gap:12px; }
 .home-card { display:flex; align-items:center; gap:12px; width:210px; height:80px; padding:12px; border:1px solid var(--color-border); border-radius:12px; background:var(--color-surface); color:var(--color-text); text-align:left; cursor:pointer; font:inherit; box-shadow:var(--shadow-card); }
 .home-card { transition:border-color .15s ease, transform .15s ease, box-shadow .15s ease; }
