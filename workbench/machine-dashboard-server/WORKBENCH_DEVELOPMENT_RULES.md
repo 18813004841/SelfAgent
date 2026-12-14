@@ -62,6 +62,8 @@ except Exception:
 
 ## 代码约定
 
+- 测试包 Rebuild 由服务端读取已保存 Job 的 lastBuild 参数，不接收浏览器传入的参数或地址。参数不完整、含敏感或不支持的类型时不重建。沿用原入队记录和进度查询。
+
 - Jenkins 账号配置 GET/POST /api/jenkins/account 仅限管理员，复用服务器用户级 server-settings.json 的 jenkins_management。页面保存后覆盖旧环境凭据，Windows 使用当前服务用户的 DPAPI 保护密码。读取仅返回账号和配置状态，禁止记录密码。在线探测及自助注册不传管理凭据。
 
 - 仅发起人或工作台管理员可以取消自己的队列项或停止对应构建（管理员可操作其他用户的记录）。提交前核对历史记录和 Jenkins 实时状态，不能将取消排队自动转为停止构建。

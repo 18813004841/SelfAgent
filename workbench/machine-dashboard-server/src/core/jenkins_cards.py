@@ -301,20 +301,54 @@ def stop(body, user):
     return {'message': '已发送取消排队请求' if state == 'QUEUED' else '已发送停止构建请求'}
 
 
-def run(body, username):
+def _previous_build(mode):
+    if not mode:
+        raise ValueError('未配置测试包任务')
+    base, job, _ = target(mode['url'])
+    try:
+        previous = exchange(base, job + 'lastBuild/api/json?tree=number,actions[parameters[name,value]]')
+    except JenkinsNotFound:
+        raise ValueError('找不到该任务的上次构建，请先正常运行一次') from None
+    number = previous.get('number')
+    if type(number) is not int or number < 1:
+        raise ValueError('无法确认上次构建编号')
+    values = {}
+    for action in previous.get('actions') or []:
+        for parameter in (action or {}).get('parameters') or []:
+            name, value = parameter.get('name'), parameter.get('value')
+            if not isinstance(name, str) or name in values or SECRET.search(name) or not isinstance(value, (str, bool)):
+                raise ValueError('上次构建存在无法安全复用的参数，请使用正常运行')
+            values[name] = str(value).lower() if isinstance(value, bool) else value
+    if not values:
+        raise ValueError('上次构建没有可复用的参数')
+    current = validate(mode, values)
+    if current['skipped']:
+        raise ValueError('存在不能自动复用的参数，请使用正常运行')
+    return number, values
+
+
+def run(body, username, *, rebuild=False):
     if body.get('mode') not in ('test', 'release'):
         raise ValueError('请选择测试包或正式包')
     card = next((c for c in cards() if c['id'] == body.get('id')), None)
     if not card or card['revision'] != body.get('revision'):
         raise ValueError('卡片已更新，请刷新后重新确认')
     mode = card['modes'].get(body.get('mode'))
-    current = validate(mode, body.get('values'))
-    for field in current['fields']:
-        if not field['allowEmpty'] and not field['value'].strip():
-            raise ValueError(f"请填写 {field['name']}")
-    base, job, _ = target(current['url'])
-    queue = exchange(base, job + 'buildWithParameters', body['values'])
+    if rebuild:
+        if body['mode'] != 'test':
+            raise ValueError('仅测试包支持 Rebuild')
+        source, values = _previous_build(mode)
+    else:
+        values = body.get('values')
+        current = validate(mode, values)
+        for field in current['fields']:
+            if not field['allowEmpty'] and not field['value'].strip():
+                raise ValueError(f"请填写 {field['name']}")
+    base, job, _ = target(mode['url'])
+    queue = exchange(base, job + 'buildWithParameters', values)
     result = {'job': job, 'queue': queue}
+    if rebuild:
+        result['source'] = source
     queue_id = int(queue.rstrip('/').rsplit('/', 1)[-1]) if queue else 0
     if not queue_id:
         result['warning'] = '构建已提交，Jenkins 未返回队列号，请前往任务页查询进度。'
