@@ -27,7 +27,7 @@ function scheduleTime(item) {
   return `每 ${item.schedule_expr || "?"} 秒`;
 }
 
-export async function mount(root) {
+export async function mount(root, _query, { canEditScheduleTime = false } = {}) {
   const page = createPageScope();
   scope = page;
   const byId = id => root.querySelector(`#${id}`);
@@ -141,7 +141,7 @@ export async function mount(root) {
       }
     };
     actions.append(open);
-    if (["daily", "once"].includes(item.schedule_type)) {
+    if (canEditScheduleTime && ["daily", "once"].includes(item.schedule_type)) {
       const edit = document.createElement("button");
       edit.type = "button";
       edit.textContent = "修改时间";
@@ -230,7 +230,7 @@ export async function mount(root) {
   editCancel.onclick = closeEditor;
   editor.onsubmit = async event => {
     event.preventDefault();
-    if (editSave.disabled) return;
+    if (!canEditScheduleTime || editSave.disabled) return;
     editTime.disabled = editSave.disabled = editCancel.disabled = add.disabled = true;
     editStatus.textContent = "正在保存…";
     try {

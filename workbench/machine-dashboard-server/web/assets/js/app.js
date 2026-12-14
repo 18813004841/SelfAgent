@@ -54,6 +54,8 @@ let currentUser;
 import { applySkin } from "./shared/skin.js";
 import { bindRestart } from "./shared/restart.js";
 const levels = {user:1, advanced:2, developer:3, admin:4};
+const maintenancePages = new Set(["local-codex", "local-codex-task", "openai-agent"]);
+const maintenanceMessage = "维护中....";
 function lacksModule(page) {
   if (!currentUser) return false;
   if (page === "users") return !currentUser.is_admin || !currentUser.modules?.includes("manage");
@@ -68,7 +70,14 @@ function applyPermissions(root = document) {
   if (!currentUser) return;
   const level = levels[currentUser.role] || 1;
   root.querySelectorAll("[data-page]").forEach(el => {
-    if (lacksModule(el.dataset.page)) el.remove();
+    if (lacksModule(el.dataset.page)) {
+      el.remove();
+    } else if (maintenancePages.has(el.dataset.page)) {
+      el.classList.add("is-maintenance");
+      el.title = maintenanceMessage;
+      const icon = el.querySelector(".home-icon, .module-arrow");
+      if (icon && icon.textContent !== "🔒") icon.textContent = "🔒";
+    }
   });
   root.querySelectorAll(".home-zone").forEach(zone => {
     if (!zone.querySelector(".home-card")) zone.remove();
@@ -93,6 +102,10 @@ export async function load(page, options = {}) {
   const name = parts[0];
   const query = parts[1] || "";
   if (!(name in pageTitles)) return;
+  if (maintenancePages.has(name)) {
+    window.alert(maintenanceMessage);
+    return;
+  }
   document.querySelectorAll("#sidebar [data-page]").forEach(button => {
     const active = button.dataset.page === name;
     button.classList.toggle("active", active);
@@ -133,7 +146,9 @@ export async function load(page, options = {}) {
       }
     }
     activeModule = module;
-    await module?.mount(content, new URLSearchParams(query));
+    await module?.mount(content, new URLSearchParams(query), {
+      canEditScheduleTime: levels[currentUser?.role] >= levels.developer,
+    });
     if (version !== navigation) return;
     applyPermissions(content);
   } catch (error) {
