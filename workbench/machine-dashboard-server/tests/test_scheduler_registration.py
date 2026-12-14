@@ -1,5 +1,7 @@
 """Cold-database scheduler creation and maintenance reporting regressions."""
 from contextlib import closing
+from datetime import datetime, timedelta
+import time
 from pathlib import Path
 import sqlite3
 import sys
@@ -31,6 +33,9 @@ class SchedulerRegistrationTest(unittest.TestCase):
             from view import scheduler_view
         self.controller_type = SchedulerController
         self.view = scheduler_view
+        starter = patch.object(scheduler_view, 'start_after_save', return_value='')
+        self.start_after_save = starter.start()
+        self.addCleanup(starter.stop)
 
     def rows(self, table):
         with closing(storage.connect()) as db:
@@ -61,6 +66,101 @@ class SchedulerRegistrationTest(unittest.TestCase):
         self.assertEqual(self.rows('schedules')[0]['last_status'], 'succeeded')
         self.assertEqual(self.rows('runs')[0]['status'], 'succeeded')
         self.assertEqual(self.rows('intelligent_maintenance'), [])
+
+    def update_route(self, sid, value):
+        request = SimpleNamespace(send_json=Mock())
+        router.dispatch(ViewContext(request, '/api/scheduler-tasks/update',
+                                    {'id': sid, 'run_time': value}, 'POST', None))
+        return request.send_json.call_args.args
+
+    def test_update_persists_and_moves_deadline(self):
+        sid = self.create_route(param={'keep': True})[1]['id']
+        now = datetime.now()
+        target = (now + timedelta(minutes=10)).replace(second=0, microsecond=0)
+        value = target.strftime('%H:%M')
+        code, data = self.update_route(sid, value)
+        self.assertEqual(code, 200)
+        self.assertEqual(data['next_run'], target.timestamp())
+        task = self.controller_type().get(sid)
+        self.assertEqual((task['run_time'], task['schedule_expr']), (value, value))
+        self.assertEqual(task['param'], {'keep': True})
+        self.assertEqual(self.start_after_save.call_count, 2)
+        self.assertEqual(ScheduleRepository().due_ids(target.timestamp()-1), [])
+        self.assertEqual(ScheduleRepository().due_ids(target.timestamp()), [sid])
+        past = now - timedelta(minutes=2)
+        self.assertEqual(self.update_route(sid, past.strftime('%H:%M'))[1]['next_run'],
+                         (past + timedelta(days=1)).replace(second=0, microsecond=0).timestamp())
+
+    def test_update_invalid_or_missing(self):
+        sid = self.create_route()[1]['id']
+        before = self.rows('schedules')
+        for invalid in ('24:00', '12:60', '', None):
+            with self.assertRaises(ValueError):
+                self.update_route(sid, invalid)
+        self.assertEqual(self.update_route('missing', '12:00')[0], 404)
+        self.assertEqual(self.rows('schedules'), before)
+
+    def test_due_dispatch_and_reschedule(self):
+        with patch('core.Log.AppLogger', return_value=Mock()):
+            import scheduler
+        repo = ScheduleRepository()
+        for mode in (1, 2):
+            sid = self.create_route(run_type=mode)[1]['id']
+            repo.set_next_run(sid, 1)
+            self.update_route(sid, '12:25')
+            with patch.object(scheduler, 'execute_schedule') as execute:
+                scheduler.run_due(sid)
+                execute.assert_not_called()
+                repo.set_next_run(sid, 1)
+                scheduler.run_due(sid)
+                scheduler.run_due(sid)
+                execute.assert_called_once_with(sid)
+                row = repo.get(sid)
+                self.assertEqual(row['enabled'], int(mode == 1))
+                if mode == 1:
+                    self.assertGreater(row['next_run'], time.time())
+                    self.assertEqual(datetime.fromtimestamp(row['next_run']).strftime('%H:%M'), '12:25')
+                else:
+                    self.assertIsNone(row['next_run'])
+
+    def test_builtin_sync_keeps_edits_and_skips_unconfigured_review(self):
+        with patch('core.Log.AppLogger', return_value=Mock()):
+            import scheduler
+        with patch.object(scheduler.CodeReviewScheduler, 'display_data', return_value={}):
+            scheduler.sync_schedule()
+            sid = scheduler.CodeReviewScheduler.schedule_id
+            new = self.update_route(sid, '09:05')[1]['next_run']
+            scheduler.sync_schedule()
+        repo = ScheduleRepository()
+        row = repo.get(sid)
+        self.assertEqual((row['run_time'], row['schedule_expr'], row['next_run']),
+                         ('09:05', '09:05', new))
+        repo.set_next_run(sid, 1)
+        with patch.object(scheduler, 'execute_schedule') as execute:
+            scheduler.run_due(sid)
+            execute.assert_not_called()
+            self.assertEqual(repo.get(sid)['next_run'], new)
+            repo.save_params(sid, '{"project_path":"example"}')
+            repo.set_next_run(sid, 1)
+            scheduler.run_due(sid)
+            execute.assert_called_once_with(sid)
+
+    def test_start_is_idempotent(self):
+        server = SimpleNamespace(PROCESS_MANAGER=Mock(), PID_PATH=self.root / 'scheduler.pid')
+        server.PROCESS_MANAGER.running_pid.side_effect = [None, 123, 123]
+        self.assertEqual(self.view.ensure_running(server), 123)
+        self.assertEqual(self.view.ensure_running(server), 123)
+        server.PROCESS_MANAGER.start.assert_called_once_with('scheduler')
+
+    def test_retry_cannot_overwrite_edited_time(self):
+        repo = ScheduleRepository()
+        sid = self.create_route()[1]['id']
+        repo.set_next_run(sid, 1)
+        self.assertTrue(repo.advance_due(sid, 1, 20))
+        self.assertFalse(repo.advance_due(sid, 1, 30))
+        new = self.update_route(sid, '09:01')[1]['next_run']
+        repo.retry_if_unchanged(sid, 20, 100)
+        self.assertEqual(repo.get(sid)['next_run'], new)
 
     def test_repeated_creation_preserves_existing_tool_configuration(self):
         self.create_route()

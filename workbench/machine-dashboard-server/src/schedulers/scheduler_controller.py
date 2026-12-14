@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import inspect
 from pathlib import Path
-from datetime import datetime, timedelta
 from typing import Any
 
 from core.storage import decode_schedule
@@ -45,19 +44,28 @@ class SchedulerController:
             raise ValueError('未知的任务类型')
         scheduler = self.schedulers[scheduler_type]
         task_id = task_id or scheduler.new_tool_id()
-        scheduler._validate_run_at(run_time)
+        initial = scheduler.next_time(run_time)
         if run_type not in (1, 2): raise ValueError("执行类型只能是 1 或 2")
-        hour, minute = map(int, run_time.split(":"))
-        now = datetime.now()
-        initial = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        if initial <= now: initial += timedelta(days=1)
         entry = Path(inspect.getfile(type(scheduler))).resolve()
         tool_name = next(item['name'] for item in self.types() if item['scheduler_type'] == scheduler_type)
-        return self.repository.create({"id": task_id, "name": name, "tool_id": scheduler.tool_id, "schedule_type": "daily" if run_type == 1 else "once", "schedule_expr": run_time, "args_json": "{}", "timeout": 300, "retry": 0, "enabled": 1, "next_run": initial.timestamp(), "task_type": "scheduled", "dispatcher": "scheduler", "progress_total": 1, "scheduler_type": scheduler_type, "run_type": run_type, "run_time": run_time, "param_json": json.dumps(param, ensure_ascii=False)},
+        return self.repository.create({"id": task_id, "name": name, "tool_id": scheduler.tool_id, "schedule_type": "daily" if run_type == 1 else "once", "schedule_expr": run_time, "args_json": "{}", "timeout": 300, "retry": 0, "enabled": 1, "next_run": initial, "task_type": "scheduled", "dispatcher": "scheduler", "progress_total": 1, "scheduler_type": scheduler_type, "run_type": run_type, "run_time": run_time, "param_json": json.dumps(param, ensure_ascii=False)},
             scheduler_tool=(scheduler.tool_id, tool_name, 'scheduler', str(entry), str(entry.parent)))
 
     def update(self, task_id: str, **fields: Any) -> bool:
         allowed = {k: fields[k] for k in ("name", "enabled", "run_type", "run_time", "param") if k in fields}
+        if "run_time" in allowed or "run_type" in allowed:
+            task = self.get(task_id)
+            if not task:
+                return False
+            if task["dispatcher"] != "scheduler" or task["schedule_type"] not in ("daily", "once"):
+                raise ValueError("该任务不支持修改定时")
+            run_time = allowed.get("run_time", task["run_time"])
+            run_type = allowed.get("run_type", task["run_type"])
+            if run_type not in (1, 2):
+                raise ValueError("执行类型只能是 1 或 2")
+            allowed.update(run_time=run_time, schedule_expr=run_time,
+                           schedule_type="daily" if run_type == 1 else "once",
+                           next_run=SchedulerBase.next_time(run_time))
         if "param" in allowed: allowed["param_json"] = json.dumps(allowed.pop("param"), ensure_ascii=False)
         if not allowed: return False
         return self.repository.update(task_id, allowed)

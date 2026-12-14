@@ -62,6 +62,8 @@ except Exception:
 
 ## 代码约定
 
+- 工作台启动时恢复已启用的定时任务，新增任务或修改时间后确保调度器运行。手动关闭后暂停至手动启动、下次保存计划或工作台重启。修改时间通过 POST /api/scheduler-tasks/update 提交 id、run_time，按服务器本地时间同步更新显示时间和下次触发时间。
+
 - 工作台手机布局沿用主页面的设备宽度视口，以 1080×1920 物理像素竖屏为验收基准。按 CSS 视口切换布局，宽表格和流程图在各自的容器内横向滚动。
 - 中央服务器管理页按内容区宽度切换服务卡片和会话布局。服务反馈就近呈现在所属卡片，空反馈收起。手机随页面纵向滚动，消息区随对话内容增长。
 - 公共页面边距、卡片、表单和操作组使用 `web/assets/css/app.css` 的 `--space-*` 变量，场景默认值见[界面间距规范](../../skills/html-ui-design/references/ui-standards.md#间距)。
@@ -122,6 +124,7 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-14 | 管理员在服务器功能维护的服务器设置中选择通用 Codex CLI 默认模型。显式模型优先，未设置时跟随 CLI。 | `src/integrations/codex_cli/`、`src/view/server_codex_view.py` |
 | 2026-12-08 | 打包报错分析的日志分析读取 package-log-analysis 技能，将技能与完整日志提交给 Codex CLI。分析先确定失败 BuildStep，再确定该步骤根因，并返回证据和优化建议 | `skills/package-log-analysis/SKILL.md`、`src/package_error_analysis/pipeline.py` |
 | 2026-12-07 | 打包报错分析保留实时输出与完整流程图；完成态默认折叠失败证据，展开时按原顺序显示任务结果中的证据 | `web/pages/package-error-analysis-task.html`、`web/assets/js/pages/package-error-analysis-task.js` |
 | 2026-12-04 | 服务器会话重命名在当前条目内编辑，删除确认浮层锚定删除按钮；切换会话取消未提交编辑，复用原 rename/delete 接口 | `web/assets/js/pages/server-codex.js` |

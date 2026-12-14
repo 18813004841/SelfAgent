@@ -1,10 +1,40 @@
 """HTTP adapter for the server maintenance conversation workspace."""
 from core import server_codex
+from integrations.codex_cli import models, CodexCliError
 from . import router
 from .logging import get_logger
 
 logger = get_logger("server_codex")
 SESSIONS = "/api/server-maintenance/codex/sessions"
+
+
+SETTINGS = "/api/server-maintenance/codex/settings"
+
+
+@router.route("GET", SETTINGS)
+@router.route("POST", SETTINGS)
+def model_settings(ctx):
+    request = ctx.request
+    saving = ctx.method == "POST"
+    if saving and (request.command != "POST" or request.headers.get("X-Workbench-Action") != "server-codex"):
+        request.send_json(400, {"ok": False, "error": "无效的维护请求"})
+        return True
+    if saving and (not isinstance(ctx.body, dict) or set(ctx.body) != {"model"}
+                   or not isinstance(ctx.body["model"], str)):
+        request.send_json(400, {"ok": False, "error": "请提交有效的模型名称"})
+        return True
+    try:
+        data = models.settings(ctx.body["model"] if saving else None)
+        if saving:
+            logger.info("server_codex.settings.saved user=%s model=%s", request.current_user["id"], data["model"] or "auto")
+        request.send_json(200, {"ok": True, **data})
+    except CodexCliError as exc:
+        logger.warning("server_codex.settings.failed error=%s", exc)
+        request.send_json(503, {"ok": False, "error": str(exc)})
+    except ValueError as exc:
+        logger.warning("server_codex.settings.invalid type=%s", type(exc).__name__)
+        request.send_json(400, {"ok": False, "error": str(exc)})
+    return True
 
 
 @router.route("GET", SESSIONS, SESSIONS + "/*")

@@ -481,6 +481,12 @@ def main():
     logger.debug("调试日志已开启")
     from intelligent_maintenance.service import start_worker
     start_worker()
+    from view.scheduler_view import ensure_running
+    try:
+        if ScheduleRepository().has_enabled_tasks():
+            ensure_running(sys.modules[__name__])
+    except Exception:
+        logger.exception("scheduler.autostart.failed")
     OPERATION_LOG.info("[feature=machine-dashboard] server.started url=http://%s:%s host_scope=%s", HOST, PORT, "lan" if HOST in {"0.0.0.0", "::"} else "local")
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
 

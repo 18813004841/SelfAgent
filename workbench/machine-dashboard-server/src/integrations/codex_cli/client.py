@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 
+from core import storage
+
+
 class CodexCliError(RuntimeError):
     """Codex CLI 启动、执行或返回结果异常。"""
 
@@ -25,6 +28,18 @@ class CodexCliResult:
     @property
     def text(self) -> str:
         return self.messages[-1] if self.messages else ""
+
+
+def default_model() -> str:
+    if not storage.get_user_settings_path().exists():
+        return ""
+    try:
+        value = storage.get_settings().get("codex_cli_model", "")
+        if not isinstance(value, str):
+            raise CodexCliError("服务器模型设置格式错误")
+        return value
+    except (OSError, ValueError, AttributeError) as exc:
+        raise CodexCliError("无法读取服务器模型设置") from exc
 
 
 class CodexCliClient:
@@ -71,8 +86,11 @@ class CodexCliClient:
                 args += ["-c", f"sandbox_mode={json.dumps(self.sandbox)}"]
             else:
                 args += ["-s", self.sandbox]
-        if self.model:
-            args += ["-m", self.model]
+        model = self.model
+        if not model and "model" not in (config_overrides or {}):
+            model = default_model()
+        if model:
+            args += ["-m", model]
         for key, value in (config_overrides or {}).items():
             args += ["-c", f"{key}={value}"]
         proc: subprocess.Popen[str] | None = None

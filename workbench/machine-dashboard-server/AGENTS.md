@@ -20,6 +20,8 @@
 
 ## 前后端规则
 
+- 定时任务改时沿用 SchedulerController 和 ScheduleRepository，显示时间与 next_run 一起写入。测试调度进程时隔离用户数据库和任务。
+
 - 智能维护属于服务端独立业务模块：异常分类、队列、隔离修复、历史与回退的契约见 [智能维护架构](docs/intelligent-maintenance.md)。新增异常接入调用 `intelligent_maintenance.incidents.report_exception`，不得把外部任务失败直接解释为工作台代码故障；不得绕过快照与冲突校验直接应用自动修复。
 
 - 路由、请求参数、返回结构和刷新时机必须与现有 View/Router 实现一致；修改接口时同步检查页面 JavaScript、错误展示和轮询逻辑。

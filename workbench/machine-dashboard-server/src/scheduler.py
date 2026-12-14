@@ -7,7 +7,7 @@ os.environ.setdefault("LOCAL_WORKBENCH_START_TIMESTAMP", datetime.now().strftime
 from concurrent.futures import ThreadPoolExecutor
 _POOL = ThreadPoolExecutor(max_workers=3)
 _PENDING = {}
-from datetime import datetime, timedelta
+from schedulers.base import SchedulerBase
 from core.storage import decode_schedule, PID_PATH
 from core.repositories import ScheduleRepository
 from core.Log import AppLogger
@@ -25,12 +25,7 @@ def next_run_at(schedule: dict, now: float) -> float | None:
     run_type = int(schedule.get("run_type") or (1 if schedule.get("schedule_type") == "daily" else 2))
     if run_type == 2:
         return None
-    hour, minute = (int(x) for x in str(schedule.get("run_time") or schedule.get("schedule_expr") or "04:00").split(":", 1))
-    current = datetime.fromtimestamp(now)
-    candidate = current.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if candidate.timestamp() <= now:
-        candidate += timedelta(days=1)
-    return candidate.timestamp()
+    return SchedulerBase.next_time(schedule.get("run_time") or schedule["schedule_expr"], now)
 
 
 def execute_schedule(schedule_id):
@@ -46,36 +41,50 @@ def execute_schedule(schedule_id):
     scheduler.set_param(task.get("param") or {})
     return scheduler.run_scheduled(schedule_id)
 
+
+def run_due(schedule_id):
+    # 在线程真正获得执行名额后复查，排队期间用户可能已经改时或删除。
+    task = decode_schedule(SCHEDULES.get(schedule_id))
+    now = time.time()
+    if not task or not task["enabled"] or (task["next_run"] or 0) > now:
+        return
+    nxt = next_run_at(task, now)
+    if not SCHEDULES.advance_due(schedule_id, task["next_run"], nxt):
+        return
+    # 未配置的每日检查没有可执行的工程，保留下一日计划，避免每分钟重试和通知。
+    if (nxt is not None and task["scheduler_type"] == CodeReviewScheduler.scheduler_type
+            and not str(task["param"].get("project_path") or "").strip()):
+        logger.warning("scheduler.review.missing_project schedule_id=%s", schedule_id)
+        return
+    try:
+        execute_schedule(schedule_id)
+    except Exception:
+        SCHEDULES.retry_if_unchanged(schedule_id, nxt, time.time() + 60)
+        raise
+
+
+def poll_due():
+    for sid, future in list(_PENDING.items()):
+        if future.done():
+            del _PENDING[sid]
+            try:
+                future.result()
+            except Exception as exc:
+                logger.exception("scheduler.execute.failed schedule_id=%s", sid)
+                from intelligent_maintenance.incidents import report_exception
+                report_exception("scheduler", exc)
+    for sid in SCHEDULES.due_ids(time.time()):
+        if sid not in _PENDING:
+            _PENDING[sid] = _POOL.submit(run_due, sid)
+
+
 def due_loop(interval=5):
     logger.info("调度循环启动 interval=%s秒", interval)
     while True:
-        now=time.time(); ids=SCHEDULES.due_ids(now)
-        if ids:
-            logger.info("发现到期任务 count=%s ids=%s", len(ids), ",".join(ids))
-        for schedule_id in ids:
-            try:
-                pending = _PENDING.get(schedule_id)
-                if pending is None:
-                    _PENDING[schedule_id] = _POOL.submit(execute_schedule, schedule_id)
-                    continue
-                if not pending.done():
-                    continue
-                del _PENDING[schedule_id]
-                pending.result()
-                schedule = decode_schedule(SCHEDULES.get(schedule_id))
-                nxt = next_run_at(schedule, now)
-                if nxt is None:
-                    SCHEDULES.disable(schedule_id)
-                    logger.info("一次性任务已执行并停用 schedule_id=%s", schedule_id)
-                else:
-                    SCHEDULES.set_next_run(schedule_id, nxt)
-                    logger.info("任务下次执行时间已更新 schedule_id=%s next_run=%s", schedule_id, datetime.fromtimestamp(nxt).isoformat(timespec="seconds"))
-            except Exception as exc:
-                from intelligent_maintenance.incidents import report_exception
-                report_exception('scheduler', exc)
-                retry_at = now + 60
-                SCHEDULES.set_next_run(schedule_id, retry_at)
-                logger.exception("任务执行异常，已安排重试 schedule_id=%s retry_at=%s", schedule_id, datetime.fromtimestamp(retry_at).isoformat(timespec="seconds"))
+        try:
+            poll_due()
+        except Exception:
+            logger.exception("scheduler.poll.failed")
         time.sleep(interval)
 
 

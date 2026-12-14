@@ -21,7 +21,7 @@ function element() {
   };
 }
 const elements = new Map();
-const ids = ['actions', 'list', 'title', 'status', 'messages', 'new', 'rename', 'delete',
+const ids = ['settings', 'options', 'model', 'save', 'refresh', 'feedback', 'actions', 'list', 'title', 'status', 'messages', 'new', 'rename', 'delete',
   'name-form', 'name', 'name-cancel', 'delete-confirm', 'delete-submit', 'delete-cancel', 'form', 'input'];
 for (const id of ids) elements.set('#server-codex-' + id, element());
 const get = id => elements.get('#server-codex-' + id);
@@ -31,6 +31,8 @@ get('form').querySelector = () => send;
 let tick, cleared = false, failRename = false, failDelete = false, pendingRead;
 let deferRead = false;
 let sessions = [{id: 'one', title: 'Original', messages: [{role: 'user', text: 'Request', progress: [{type: 'item.started', text: '命令：check', status: 'in_progress'}]}], running: true}];
+let stored = '', settingsError = false;
+globalThis.Option = class { constructor(text, value) { Object.assign(this, {text, value}); } };
 const requests = [];
 const listeners = {};
 const listen = (name, callback, options) => {
@@ -46,7 +48,11 @@ globalThis.window = {
     requests.push([url, options]);
     const suffix = url.replace('/api/server-maintenance/codex/sessions', '');
     let data = {ok: true}, status = 200;
-    if (suffix.endsWith('/rename')) {
+    if (url === '/api/server-maintenance/codex/settings') {
+      if (settingsError) return {ok: false, json: async () => ({ok: false, error: '模型查询失败'})};
+      if (options.method === 'POST') stored = JSON.parse(options.body).model;
+      Object.assign(data, {model: stored, models: ['a', 'b'], cli_default: 'a'});
+    } else if (suffix.endsWith('/rename')) {
       if (failRename) { status = 500; data = {ok: false, error: 'rename failed'}; }
       else { sessions[0].title = JSON.parse(options.body).title; data.title = sessions[0].title; }
     } else if (suffix.endsWith('/delete')) {
@@ -62,6 +68,29 @@ globalThis.window = {
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const submit = () => get('name-form').onsubmit({preventDefault() {}});
 await mount({querySelector: selector => elements.get(selector)});
+await get('settings').onclick();
+assert.equal(get('options').hidden, false);
+assert.equal(get('model').children.length, 3);
+assert.equal(get('save').disabled, true);
+get('model').value = 'b';
+get('model').onchange();
+assert.equal(get('save').disabled, false);
+settingsError = true;
+await get('save').onclick();
+assert.equal(get('feedback').textContent, '模型查询失败');
+assert.equal(get('save').disabled, false);
+settingsError = false;
+await get('save').onclick();
+assert.equal(stored, 'b');
+get('settings').onclick();
+get('model').value = '';
+await get('settings').onclick();
+assert.equal(get('model').value, 'b');
+get('model').value = '';
+get('model').onchange();
+await get('save').onclick();
+assert.equal(stored, '');
+get('settings').onclick();
 assert.equal(get('actions').parentElement, get('list').children[0]);
 assert.match(get('messages').children[1].children[1].textContent, /命令：check/);
 assert.equal(get('rename').disabled, false);

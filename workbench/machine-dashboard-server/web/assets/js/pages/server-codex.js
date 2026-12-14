@@ -1,6 +1,7 @@
 import { createPageScope } from "../shared/page-scope.js";
 
-const endpoint = "/api/server-maintenance/codex/sessions";
+const codex = "/api/server-maintenance/codex";
+const endpoint = codex + "/sessions";
 let scope;
 
 export async function mount(root) {
@@ -33,17 +34,70 @@ export async function mount(root) {
   let deleting = false;
   let creating = false;
 
-  async function request(path = "", body) {
+  async function request(path = "", body, base = endpoint) {
     const options = body === undefined ? {cache: "no-store"} : {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Workbench-Action": "server-codex"},
       body: JSON.stringify(body),
     };
-    const response = await page.fetch(endpoint + path, options);
+    const response = await page.fetch(base + path, options);
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || "请求失败");
     return data;
   }
+
+  const toggle = root.querySelector("#server-codex-settings");
+  const panel = root.querySelector("#server-codex-options");
+  const model = root.querySelector("#server-codex-model");
+  const save = root.querySelector("#server-codex-save");
+  const refresh = root.querySelector("#server-codex-refresh");
+  const feedback = root.querySelector("#server-codex-feedback");
+  let pending = false;
+  let saved = "";
+
+  function updateSave() {
+    save.disabled = pending || model.disabled || model.value === saved;
+  }
+
+  async function settings(saving = false) {
+    if (pending) return;
+    pending = true;
+    refresh.disabled = model.disabled = save.disabled = true;
+    feedback.textContent = saving ? "正在保存…" : "正在读取可用模型…";
+    if (!saving) model.replaceChildren();
+    try {
+      const data = await request("/settings", saving ? {model: model.value} : undefined, codex);
+      saved = data.model;
+      const auto = data.cli_default ? "跟随 CLI 默认（" + data.cli_default + "）" : "跟随 CLI 默认";
+      model.replaceChildren(new Option(auto, ""), ...data.models.map(name => new Option(name, name)));
+      const missing = saved && !data.models.includes(saved);
+      if (missing) {
+        const unavailable = new Option(saved + "（不可用）", saved);
+        unavailable.disabled = true;
+        model.append(unavailable);
+      }
+      model.value = saved;
+      model.disabled = false;
+      feedback.textContent = missing ? "已保存的模型当前不可用，请重新选择。"
+        : saving ? "已保存，后续任务将使用 " + (saved || "CLI 默认模型") + "。"
+        : data.models.length ? "" : "CLI 未返回可选模型，可刷新列表重试。";
+    } catch (error) {
+      feedback.textContent = error.message || "操作失败，请刷新列表重试。";
+      model.disabled = !saving;
+    } finally {
+      pending = refresh.disabled = false;
+      updateSave();
+    }
+  }
+
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) return settings();
+  };
+  model.onchange = () => { feedback.textContent = ""; updateSave(); };
+  refresh.onclick = () => settings();
+  save.onclick = () => settings(true);
 
   function updateInput() {
     const busy = sending || renaming || deleting || creating;

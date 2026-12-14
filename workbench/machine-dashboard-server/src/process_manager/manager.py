@@ -81,6 +81,12 @@ class ProcessManager:
             self._logger.info("process.status.changed name=%s status=failed", name)
         return entry.status
 
+    def running_pid(self, name: str) -> int | None:
+        if self.status(name) is not ProcessStatus.RUNNING:
+            return None
+        handle = self._entry(name).handle
+        return handle.pid if handle else None
+
     def snapshot(self) -> dict[str, dict]:
         return {name: {"status": self.status(name).value, "pid": e.handle.pid if e.handle else None, "port": e.handle.port if e.handle else None} for name, e in self._entries.items()}
 

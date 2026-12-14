@@ -4,7 +4,7 @@
 数据库。支持通过 ``LOCALAPPDATA`` 覆盖路径，便于测试和便携式启动。
 """
 
-import json, os, sqlite3
+import json, os, sqlite3, tempfile
 from datetime import datetime
 from contextlib import closing
 from pathlib import Path
@@ -28,14 +28,21 @@ def get_settings():
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     if not CONFIG_PATH.exists():
         save_settings(default_settings())
-    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    return json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
 
 def save_settings(settings):
     """保存设置，并确保配置的存储目录已经存在。"""
     CONFIG_PATH = get_user_settings_path()
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
-    Path(settings["storage_dir"]).mkdir(parents=True, exist_ok=True)
+    Path(settings.get("storage_dir", USER_ROOT / "storage")).mkdir(parents=True, exist_ok=True)
+    # Readers in other worker processes must always see a complete JSON document.
+    with tempfile.NamedTemporaryFile(dir=CONFIG_PATH.parent, delete=False) as stream:
+        temp = Path(stream.name)
+    try:
+        temp.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(CONFIG_PATH)
+    finally:
+        temp.unlink(missing_ok=True)
 
 def backup_database() -> Path | None:
     """在打开迁移前创建数据库副本；没有数据库时返回 None。"""

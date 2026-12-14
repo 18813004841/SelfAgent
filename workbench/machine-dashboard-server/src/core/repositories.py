@@ -91,10 +91,29 @@ class SchedulerRegistrationError(RuntimeError):
 class ScheduleRepository:
     """调度主循环使用的任务读取和状态更新。"""
 
+    def has_enabled_tasks(self):
+        with closing(connect()) as db:
+            return db.execute("SELECT 1 FROM schedules WHERE enabled=1 AND dispatcher='scheduler' LIMIT 1").fetchone() is not None
+
+    def advance_due(self, schedule_id, expected, next_run):
+        """只领取仍处于本次到期时间的任务，避免重复领取或覆盖用户改时。"""
+        with closing(connect()) as db, db:
+            return db.execute(
+                "UPDATE schedules SET next_run=?, enabled=? WHERE id=? AND enabled=1 AND next_run IS ?",
+                (next_run, int(next_run is not None), schedule_id, expected),
+            ).rowcount == 1
+
+    def retry_if_unchanged(self, schedule_id, expected, retry_at):
+        with closing(connect()) as db, db:
+            db.execute(
+                "UPDATE schedules SET next_run=?, enabled=1 WHERE id=? AND next_run IS ? AND enabled=?",
+                (retry_at, schedule_id, expected, int(expected is not None)),
+            )
+
     def due_ids(self, now: float):
         with closing(connect()) as db:
             return [row["id"] for row in db.execute(
-                "SELECT id FROM schedules WHERE enabled=1 AND (next_run IS NULL OR next_run<=?)",
+                "SELECT id FROM schedules WHERE enabled=1 AND dispatcher='scheduler' AND (next_run IS NULL OR next_run<=?)",
                 (now,),
             ).fetchall()]
 
@@ -133,7 +152,7 @@ class ScheduleRepository:
             return values["id"]
 
     def update(self, schedule_id, fields):
-        allowed = {key: value for key, value in fields.items() if key in {"name", "enabled", "run_type", "run_time", "param_json"}}
+        allowed = {key: value for key, value in fields.items() if key in {"name", "enabled", "run_type", "run_time", "param_json", "schedule_expr", "schedule_type", "next_run"}}
         if not allowed:
             return False
         with closing(connect()) as db:
@@ -207,7 +226,7 @@ class ScheduleRepository:
     def sync_code_review(self, tool_values, schedule_values):
         with closing(connect()) as db:
             db.execute("INSERT OR REPLACE INTO tools(tool_id,name,type,entry,workdir,enabled) VALUES(?,?,?,?,?,1)", tool_values)
-            db.execute("INSERT INTO schedules(id,name,tool_id,schedule_type,schedule_expr,args_json,timeout,retry,enabled,next_run,task_type,dispatcher,progress_total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,tool_id=excluded.tool_id,schedule_type=excluded.schedule_type,schedule_expr=excluded.schedule_expr,args_json=excluded.args_json", schedule_values)
+            db.execute("INSERT INTO schedules(id,name,tool_id,schedule_type,schedule_expr,args_json,timeout,retry,enabled,next_run,task_type,dispatcher,progress_total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,tool_id=excluded.tool_id,args_json=excluded.args_json", schedule_values)
             db.commit()
 
     def migrate_code_review_entries(self, entry: str, workdir: str) -> int:

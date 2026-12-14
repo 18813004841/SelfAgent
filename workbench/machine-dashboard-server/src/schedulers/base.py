@@ -92,7 +92,12 @@ class SchedulerBase(ABC):
 
     def next_run_at(self, now: float | None = None) -> float:
         """计算下一次每天固定时间点的时间戳。"""
-        hour, minute = (int(part) for part in self.schedule_expr().split(":", 1))
+        return self.next_time(self.schedule_expr(), now)
+
+    @classmethod
+    def next_time(cls, run_time: str, now: float | None = None) -> float:
+        cls._validate_run_at(run_time)
+        hour, minute = map(int, run_time.split(":"))
         current = datetime.now() if now is None else datetime.fromtimestamp(now)
         candidate = current.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if candidate <= current:

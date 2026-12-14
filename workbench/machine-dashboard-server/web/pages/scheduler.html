@@ -24,13 +24,22 @@
       <input id="schedule-name" value="新任务" />
     </label>
     <label>
-      执行时间
-      <input id="schedule-time" type="time" value="04:00" />
+      执行时间（服务器当地时间）
+      <input id="schedule-time" type="time" required value="04:00" />
     </label>
     <button type="button" class="primary" id="schedule-save">创建</button>
     <button type="button" id="schedule-cancel">取消</button>
     <span id="schedule-create-msg" class="muted" role="status"></span>
   </div>
+  <form id="schedule-edit" class="card" hidden>
+    <h3 id="schedule-edit-title"></h3>
+    <label>执行时间（服务器当地时间）
+      <input id="schedule-edit-time" type="time" required />
+    </label>
+    <button type="submit" class="primary" id="schedule-edit-save">保存时间</button>
+    <button type="button" id="schedule-edit-cancel">取消</button>
+    <span id="schedule-edit-msg" class="muted" role="status"></span>
+  </form>
   <div class="table-toolbar">
     <label for="schedule-search">任务名称 <input id="schedule-search" type="search" autocomplete="off"></label>
     <label for="schedule-density">行距

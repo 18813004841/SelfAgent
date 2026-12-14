@@ -21,8 +21,9 @@ async function request(page, url, body) {
 }
 
 function scheduleTime(item) {
-  if (item.schedule_type === "daily") return `每天 ${item.schedule_expr || "04:00"}`;
-  if (item.schedule_type === "once") return "执行一次";
+  const time = item.run_time || item.schedule_expr;
+  if (item.schedule_type === "daily") return `每天 ${time || "04:00"}`;
+  if (item.schedule_type === "once") return `执行一次 ${time || ""}`;
   return `每 ${item.schedule_expr || "?"} 秒`;
 }
 
@@ -86,7 +87,9 @@ export async function mount(root) {
     name.scope = "row";
     name.textContent = item.name;
     row.append(name);
-    row.insertCell().textContent = scheduleTime(item);
+    const needsProject = item.scheduler_type === "code_review_scheduler" &&
+      !String(item.param?.project_path || "").trim();
+    row.insertCell().textContent = scheduleTime(item) + (needsProject ? " · 请在详情中配置工程路径" : "");
     row.insertCell().textContent = statusLabels[item.last_status] || item.last_status || "尚未构建";
     const actions = document.createElement("div");
     actions.className = "table-row-actions";
@@ -125,6 +128,7 @@ export async function mount(root) {
         if (pendingRefresh) await pendingRefresh;
         schedules = (schedules || []).filter(schedule => schedule.id !== item.id);
         renderList();
+        if (editor.dataset.task === String(item.id)) editor.hidden = true;
         message.textContent = "任务已删除。";
         await refresh();
       } catch (error) {
@@ -136,7 +140,27 @@ export async function mount(root) {
         if (hadFocus && document.activeElement === document.body) (current || search).focus();
       }
     };
-    actions.append(open, remove);
+    actions.append(open);
+    if (["daily", "once"].includes(item.schedule_type)) {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = "修改时间";
+      edit.setAttribute("aria-label", `修改 ${item.name} 的执行时间`);
+      edit.dataset.task = item.id;
+      edit.dataset.action = "edit";
+      edit.onclick = () => {
+        if (editSave.disabled || save.disabled) return;
+        create.hidden = true;
+        editor.hidden = false;
+        editor.dataset.task = item.id;
+        byId("schedule-edit-title").textContent = `修改时间 · ${item.name}`;
+        editTime.value = item.run_time || item.schedule_expr;
+        editStatus.textContent = "";
+        editTime.focus();
+      };
+      actions.append(edit);
+    }
+    actions.append(remove);
     row.insertCell().append(actions);
     return row;
   }
@@ -191,7 +215,41 @@ export async function mount(root) {
   const add = byId("schedule-add");
   const createStatus = byId("schedule-create-msg");
   const save = byId("schedule-save");
+  const editor = byId("schedule-edit");
+  const editTime = byId("schedule-edit-time");
+  const editSave = byId("schedule-edit-save");
+  const editCancel = byId("schedule-edit-cancel");
+  const editStatus = byId("schedule-edit-msg");
+
+  function closeEditor() {
+    editor.hidden = true;
+    const trigger = [...body.querySelectorAll('[data-action="edit"]')]
+      .find(button => button.dataset.task === editor.dataset.task);
+    (trigger || search).focus();
+  }
+  editCancel.onclick = closeEditor;
+  editor.onsubmit = async event => {
+    event.preventDefault();
+    if (editSave.disabled) return;
+    editTime.disabled = editSave.disabled = editCancel.disabled = add.disabled = true;
+    editStatus.textContent = "正在保存…";
+    try {
+      const result = await request(page, "/api/scheduler-tasks/update", {
+        id: editor.dataset.task, run_time: editTime.value,
+      });
+      message.textContent = `执行时间已更新为 ${result.run_time}。${result.warning || ""}`;
+      closeEditor();
+      if (pendingRefresh) await pendingRefresh;
+      await refresh();
+    } catch (error) {
+      editStatus.textContent = `保存失败：${error.message}`;
+    } finally {
+      editTime.disabled = editSave.disabled = editCancel.disabled = add.disabled = false;
+    }
+  };
+
   add.onclick = async () => {
+    editor.hidden = true;
     if (!create.hidden) { type.focus(); return; }
     create.hidden = false;
     save.disabled = true;
@@ -220,14 +278,14 @@ export async function mount(root) {
     save.disabled = true;
     createStatus.textContent = "正在创建任务…";
     try {
-      await request(page, "/api/scheduler-tasks/create", {
+      const result = await request(page, "/api/scheduler-tasks/create", {
         scheduler_type: type.value,
         name: byId("schedule-name").value,
         run_time: byId("schedule-time").value,
         run_type: 1,
         param: {},
       });
-      message.textContent = "任务已创建。";
+      message.textContent = "任务已创建。" + (result.warning || "");
       create.hidden = true;
       add.focus();
       if (pendingRefresh) await pendingRefresh;

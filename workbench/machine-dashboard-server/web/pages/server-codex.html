@@ -2,7 +2,18 @@
   <div class="utility-toolbar">
     <h1>服务器功能维护</h1>
     <button type="button" data-page="intelligent-maintenance">智能维护历史</button>
+    <button type="button" id="server-codex-settings" aria-expanded="false" aria-controls="server-codex-options">服务器设置</button>
   </div>
+  <section class="card" id="server-codex-options" aria-label="服务器设置" hidden>
+    <label for="server-codex-model">Codex CLI 默认模型</label>
+    <div class="model-controls">
+      <select id="server-codex-model" disabled></select>
+      <button type="button" class="primary" id="server-codex-save" disabled>保存设置</button>
+      <button type="button" id="server-codex-refresh">刷新列表</button>
+    </div>
+    <p class="muted">对服务器上后续未指定模型的 Codex CLI 任务生效，正在运行的任务不受影响。</p>
+    <p id="server-codex-feedback" role="status"></p>
+  </section>
   <div class="card server-codex-layout">
     <aside class="session-panel">
       <button type="button" class="primary new-session" id="server-codex-new" disabled>新建会话</button>

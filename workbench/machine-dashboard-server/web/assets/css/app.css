@@ -1370,6 +1370,14 @@ body:has(.workbench-home) #titlebar #title { display:none; }
   .central-client-tools input { flex-basis: 180px; min-width: 0; }
 }
 
+.server-codex .utility-toolbar { justify-content:flex-start; }
+#server-codex-options[hidden] { display:none; }
+#server-codex-options { margin-bottom:var(--space-16); }
+#server-codex-options label { font-weight:600; }
+#server-codex-options .model-controls { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+#server-codex-model { flex:1 1 240px; min-width:0; max-width:420px; }
+#server-codex-options p { margin:10px 0 0; overflow-wrap:anywhere; }
+#server-codex-feedback:empty { display:none; }
 .server-codex-layout { display:grid; grid-template-columns:minmax(160px, 240px) minmax(0, 1fr); padding:0; overflow:hidden; }
 .server-codex .session-panel h2 { font-size:14px; }
 .server-codex .session-item { text-align:left; overflow-wrap:anywhere; }

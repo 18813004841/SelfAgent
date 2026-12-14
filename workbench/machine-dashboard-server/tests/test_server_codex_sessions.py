@@ -39,6 +39,48 @@ class SessionRoutesTest(unittest.TestCase):
         )))
         return request.send_json.call_args.args
 
+    def settings_request(self, method="GET", body=None, action="server-codex"):
+        request = SimpleNamespace(current_user={"id": 1}, command=method,
+                                  headers={"X-Workbench-Action": action}, send_json=Mock())
+        self.assertTrue(router.dispatch(ViewContext(
+            request, server_codex_view.SETTINGS, body, method, None)))
+        return request.send_json.call_args.args
+
+    def test_model_settings_and_cli_arguments(self):
+        from integrations.codex_cli import CodexCliClient
+        path = storage.USER_ROOT / "settings.json"
+        client = CodexCliClient(executable="fake")
+        def arguments(**kwargs):
+            with patch("subprocess.Popen", side_effect=OSError("stub")) as start:
+                with self.assertRaisesRegex(server_codex_view.CodexCliError, "stub"):
+                    client.execute("probe", cwd=storage.USER_ROOT, **kwargs)
+                return start.call_args.args[0]
+        with patch.object(storage, "get_user_settings_path", return_value=path), patch.object(
+                server_codex_view.models, "model_list", return_value=(["a", "b"], "a")):
+            storage.save_settings({**storage.default_settings(), "other": 42})
+            self.assertEqual(self.settings_request()[1]["cli_default"], "a")
+            self.assertNotIn("-m", arguments())
+            self.assertEqual(self.settings_request("POST", {"model": "b"})[0], 200)
+            self.assertEqual(self.settings_request()[1]["model"], "b")
+            self.assertEqual(storage.get_settings()["other"], 42)
+            self.assertEqual(arguments()[-2:], ["-m", "b"])
+            self.assertEqual(arguments(session_id="test")[-2:], ["-m", "b"])
+            self.assertNotIn("-m", arguments(config_overrides={"model": '"a"'}))
+            client.model = "a"
+            self.assertEqual(arguments()[-2:], ["-m", "a"])
+            client.model = None
+            for body in [None, {}, {"model": True}, {"model": "bad"}, {"model": "", "other": 1}]:
+                self.assertEqual(self.settings_request("POST", body)[0], 400)
+            self.assertEqual(self.settings_request("POST", {"model": ""}, action="")[0], 400)
+            self.assertEqual(self.settings_request()[1]["model"], "b")
+            self.assertEqual(self.settings_request("POST", {"model": ""})[0], 200)
+            self.assertNotIn("-m", arguments())
+
+    def test_model_list_failure(self):
+        with patch.object(server_codex_view.models, "model_list",
+                          side_effect=server_codex_view.CodexCliError("unavailable")):
+            self.assertEqual(self.settings_request(), (503, {"ok": False, "error": "unavailable"}))
+
     def test_rename_preserves_messages_and_binding_then_delete(self):
         repo = server_codex.repo
         repo.save_messages(1, self.session, [{'role': 'assistant', 'text': 'saved'}])
