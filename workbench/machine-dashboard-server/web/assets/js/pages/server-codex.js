@@ -56,6 +56,7 @@ export async function mount(root) {
   const feedback = root.querySelector("#server-codex-feedback");
   let pending = false;
   let saved = "";
+  let defaultWarning = "";
 
   function updateSave() {
     save.disabled = pending || model.disabled || model.value === saved;
@@ -70,7 +71,10 @@ export async function mount(root) {
     try {
       const data = await request("/settings", saving ? {model: model.value} : undefined, codex);
       saved = data.model;
-      const auto = data.cli_default ? "跟随 CLI 默认（" + data.cli_default + "）" : "跟随 CLI 默认";
+      defaultWarning = data.cli_default && data.models.length && !data.models.includes(data.cli_default)
+        ? "CLI 默认模型未在可选列表中。若维护对话失败，请改选列表中的模型并保存。" : "";
+      const auto = data.cli_default
+        ? `跟随 CLI 默认（${data.cli_default}${defaultWarning ? "，未列出" : ""}）` : "跟随 CLI 默认";
       model.replaceChildren(new Option(auto, ""), ...data.models.map(name => new Option(name, name)));
       const missing = saved && !data.models.includes(saved);
       if (missing) {
@@ -83,6 +87,7 @@ export async function mount(root) {
       feedback.textContent = missing ? "已保存的模型当前不可用，请重新选择。"
         : saving ? "已保存，后续任务将使用 " + (saved || "CLI 默认模型") + "。"
         : data.models.length ? "" : "CLI 未返回可选模型，可刷新列表重试。";
+      if (!saved && defaultWarning) feedback.textContent += defaultWarning;
     } catch (error) {
       feedback.textContent = error.message || "操作失败，请刷新列表重试。";
       model.disabled = !saving;
@@ -97,7 +102,10 @@ export async function mount(root) {
     toggle.setAttribute("aria-expanded", String(!panel.hidden));
     if (!panel.hidden) return settings();
   };
-  model.onchange = () => { feedback.textContent = ""; updateSave(); };
+  model.onchange = () => {
+    feedback.textContent = model.value ? "" : defaultWarning;
+    updateSave();
+  };
   refresh.onclick = () => settings();
   save.onclick = () => settings(true);
 

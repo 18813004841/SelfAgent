@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -80,6 +81,49 @@ class SessionRoutesTest(unittest.TestCase):
         with patch.object(server_codex_view.models, "model_list",
                           side_effect=server_codex_view.CodexCliError("unavailable")):
             self.assertEqual(self.settings_request(), (503, {"ok": False, "error": "unavailable"}))
+
+    def test_model_rejection_is_actionable_for_text_and_images_without_replaying(self):
+        detail = json.dumps({"status": 400, "error": {
+            "code": "model_not_found", "message": "private provider response"}})
+        for event, images in [
+            ({"type": "error", "message": detail}, ()),
+            ({"type": "turn.failed", "error": {"message": detail}}, (("png", b"image"),)),
+            ({"type": "turn.failed", "error": {"subreason": "model_not_in_accessible_catalog"}}, ()),
+        ]:
+            with self.subTest(event=event):
+                failure = server_codex.CodexCliError("private provider response")
+                failure.events = [event]
+
+                def execute(*args, **kwargs):
+                    kwargs["on_event"](event)
+                    raise failure
+
+                logger = Mock()
+                with patch.object(server_codex, "get_default_logger", return_value=logger), \
+                     patch.object(server_codex.CodexCliClient, "execute", side_effect=execute) as run:
+                    server_codex._run_turn(1, self.session, None, [{"role": "user", "text": "probe"}], images)
+                run.assert_called_once()
+                saved = self.call("GET", "/" + self.session)[1]["session"]
+                self.assertEqual(saved["messages"][-1]["role"], "error")
+                self.assertIn("服务器设置", saved["messages"][-1]["text"])
+                self.assertIn("模型", saved["messages"][-1]["text"])
+                self.assertNotIn("private provider response", str(saved))
+                self.assertNotIn("private provider response", str(logger.mock_calls))
+                self.assertIn("model_unavailable", str(logger.error.call_args))
+
+    def test_unrelated_failures_do_not_suggest_switching_models(self):
+        failure = server_codex.CodexCliError("model_not_found in command output")
+        failure.events = [
+            {"type": "output", "text": "model_not_found"},
+            {"type": "error", "message": "connection closed"},
+            {"type": "turn.failed", "error": {"message": '{"error":{"code":"invalid_image"}}'}},
+        ]
+        with patch.object(server_codex, "get_default_logger", return_value=Mock()), \
+             patch.object(server_codex.CodexCliClient, "execute", side_effect=failure):
+            server_codex._run_turn(1, self.session, None, [{"role": "user", "text": "probe"}], (("png", b"image"),))
+        saved = self.call("GET", "/" + self.session)[1]["session"]
+        self.assertIn("图文请求失败", saved["messages"][-1]["text"])
+        self.assertNotIn("model_not_found", str(saved))
 
     def test_rename_preserves_messages_and_binding_then_delete(self):
         repo = server_codex.repo

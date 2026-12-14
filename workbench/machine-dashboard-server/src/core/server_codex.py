@@ -1,4 +1,5 @@
 """Run server maintenance turns in the workbench repository directory."""
+import json
 import os
 from pathlib import Path
 import threading
@@ -62,6 +63,24 @@ def submit(user_id, session_id, message, images=()):
             _active_sessions.discard(session_id)
             raise
         return True
+
+
+def _model_unavailable(event):
+    if not isinstance(event, dict) or event.get("type") not in ("error", "turn.failed"):
+        return False
+    error = event.get("error", event)
+    if not isinstance(error, dict):
+        return False
+    # CLI exec can wrap the provider's JSON error in a message string.
+    if "code" not in error and "subreason" not in error:
+        try:
+            payload = json.loads(error.get("message", ""))
+        except (TypeError, ValueError):
+            return False
+        error = payload.get("error") if isinstance(payload, dict) else None
+    return isinstance(error, dict) and (
+        error.get("code") == "model_not_found" or error.get("subreason") == "model_not_in_accessible_catalog"
+    )
 
 
 def _run_turn(user_id, session_id, codex_id, messages, images=()):
@@ -146,7 +165,11 @@ def _run_turn(user_id, session_id, codex_id, messages, images=()):
         reply = {"role": "assistant", "text": result.text}
         logger.info("server_codex.turn.complete id=%s", session_id)
     except Exception as exc:
-        logger.error("server_codex.turn.failed id=%s type=%s", session_id, type(exc).__name__)
+        reason = "execution_failed"
+        if isinstance(exc, CodexCliError) and any(_model_unavailable(e) for e in getattr(exc, "events", ())):
+            reason = "model_unavailable"
+            reply["text"] = "服务器的 Codex CLI 无法使用当前模型。请在「服务器设置」中选择可用模型并保存，再发送消息。"
+        logger.error("server_codex.turn.failed id=%s type=%s reason=%s", session_id, type(exc).__name__, reason)
     finally:
         with _guard:
             accepting_events = False
