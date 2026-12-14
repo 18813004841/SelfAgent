@@ -1,3 +1,4 @@
+import { imageComposer } from "../shared/codex-images.js";
 import { createPageScope } from "../shared/page-scope.js";
 
 const codex = "/api/server-maintenance/codex";
@@ -24,6 +25,7 @@ export async function mount(root) {
   const form = root.querySelector("#server-codex-form");
   const input = root.querySelector("#server-codex-input");
   const send = form.querySelector("button[type=submit]");
+  const attachments = imageComposer(input);
   let active;
   let generation = 0;
   let rendering = "";
@@ -210,6 +212,7 @@ export async function mount(root) {
     closeNameEditor();
     closeDeleteConfirm();
     if (id !== active) input.value = "";
+    attachments.select(id);
     active = id;
     generation++;
     running = false;
@@ -247,6 +250,7 @@ export async function mount(root) {
     if (id) await select(id);
     else {
       active = undefined;
+      attachments.select(active);
       generation++;
       loading = running = false;
       rendering = "";
@@ -336,6 +340,7 @@ export async function mount(root) {
     try {
       await request("/" + id + "/delete", {});
       active = undefined;
+      attachments.select(active);
       running = false;
       rendering = "";
       messages.replaceChildren();
@@ -354,13 +359,15 @@ export async function mount(root) {
 
   form.onsubmit = async event => {
     event.preventDefault();
-    const message = input.value.trim();
-    if (!message || send.disabled) return;
+    const draft = attachments.read();
+    if (!draft?.message || send.disabled) return;
+    const {message, images} = draft;
     sending = true;
     create.disabled = true;
     updateInput();
     try {
-      await request("/" + active, {message});
+      await request("/" + active, images.length ? {message, images} : {message});
+      attachments.clear();
       input.value = "";
       running = true;
       await readSession();

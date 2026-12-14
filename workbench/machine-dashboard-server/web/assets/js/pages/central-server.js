@@ -1,3 +1,4 @@
+import { imageComposer } from "../shared/codex-images.js";
 import { createPageScope } from "../shared/page-scope.js";
 import { localApi, LOCAL_AGENT_ORIGIN } from "../shared/local-agent.js";
 let scope;
@@ -17,6 +18,7 @@ export async function mount() {
   }
   let sessions = [];
   let active = null;
+  const attachments = imageComposer($("central-ai-input"));
   const pendingSessions = new Set();
   const mapSession = item => ({...item, codexSessionId: item.codex_session_id || item.codexSessionId || "", messages: item.messages || [], time: item.time || String(item.updated_at || "刚刚").slice(5, 16)});
   async function loadSessions() {
@@ -60,7 +62,7 @@ export async function mount() {
       };
     });
   }
-  function renderMessages(){ const box=$("central-ai-messages"); if(!active){box.innerHTML='<div class="session-empty">请新建会话开始咨询。</div>';return;} box.innerHTML=active.messages.map(m=>`<div class="chat-bubble ${m.role==='user'?'user':'assistant'}">${m.html}</div>`).join('') || '<div class="chat-bubble assistant">你好，我可以帮助你查询已连接机器的状态、资源和日志。</div>'; }
+  function renderMessages(){ attachments.select(active?.id); const box=$("central-ai-messages"); if(!active){box.innerHTML='<div class="session-empty">请新建会话开始咨询。</div>';return;} box.innerHTML=active.messages.map(m=>`<div class="chat-bubble ${m.role==='user'?'user':'assistant'}">${m.html}</div>`).join('') || '<div class="chat-bubble assistant">你好，我可以帮助你查询已连接机器的状态、资源和日志。</div>'; }
   function renderWorkers(workers=[]){ latestWorkers=workers; $("central-worker-count").textContent=`(${workers.filter(w=>w.status==="online").length})`; $("central-workers").innerHTML=workers.length?workers.map(w=>`<div class="worker-item"><span>▣</span><div class="machine"><b>${escapeHtml(w.hostname||w.machine_id)}</b><small>${escapeHtml((w.meta?.local_ips||[])[0]||"未上报 IP")}</small></div><span class="online">● ${w.status==="online"?"在线":"离线"}</span></div>`).join(""): `<div class="worker-item"><small>暂无已连接客户端</small></div>`; }
   async function refresh(){ try{
     const response=await api("/api/central-server/status",{cache:"no-store"}),server=await response.json();
@@ -87,21 +89,23 @@ export async function mount() {
   $("central-client-download").onclick=async()=>{const button=$("central-client-download"); button.disabled=true; $("central-client-update").textContent="正在下载客户端…"; try{const response=await api("/api/central-client/download",{cache:"no-store"}); if(!response.ok){let message=`下载失败（HTTP ${response.status}）`; try{const data=await response.json(); message=data.error||message;}catch{} throw new Error(message);} const blob=await response.blob(); const url=URL.createObjectURL(blob); const link=document.createElement("a"); link.href=url; link.download="central-client.zip"; document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000); $("central-client-update").textContent="客户端下载已开始";}catch(e){$("central-client-update").textContent=e.message;}finally{button.disabled=false;}};
   $("central-ai-new").onclick=async()=>{const id=`session-${Date.now()}`;const response=await api("/api/central-ai/sessions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,title:"新的机器管理会话"})});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||"新建会话失败");active=mapSession(data.session);sessions.unshift(active);renderSessions();renderMessages();$("central-ai-title").textContent=active.title;$("central-ai-input").disabled=false;$("central-ai-close").disabled=false;$("central-ai-input").focus();};
   $("central-ai-close").onclick=async()=>{if(!active)return; const id=active.id; await api("/api/central-ai/sessions/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})}); sessions=sessions.filter(s=>s.id!==id); active=sessions[0]||null; $("central-ai-title").textContent=active?.title||"暂无活动会话"; renderMessages(); $("central-ai-input").disabled=!active || pendingSessions.has(active.id); $("central-ai-close").disabled=!active; renderSessions();};
-    $("central-ai-form").onsubmit = async e => {
+  $("central-ai-form").onsubmit = async e => {
     e.preventDefault();
-    const input = $("central-ai-input"), message = input.value.trim();
-    if (!message || !active || pendingSessions.has(active.id)) return;
+    const input = $("central-ai-input"), draft = attachments.read();
+    if (!draft?.message || !active || pendingSessions.has(active.id)) return;
+    const {message, images, label} = draft;
     const session = active;
     pendingSessions.add(session.id);
-    $("central-ai-messages").insertAdjacentHTML("beforeend", '<div class="chat-bubble user">' + escapeHtml(message) + '</div>');
-    active.messages.push({role:"user", html:escapeHtml(message)}); await persistSession(session);
-    input.value = ""; input.disabled = true;
+    const original = input.value;
+    input.value = "";
+    input.disabled = true;
     const pendingMessage = {role:"assistant", html:"分析中..."};
-    active.messages.push(pendingMessage); await persistSession(session);
-    $("central-ai-messages").insertAdjacentHTML("beforeend", '<div class="chat-bubble assistant">分析中...</div>');
+    session.messages.push({role:"user", html:escapeHtml(label)}, pendingMessage);
+    renderMessages();
     $("central-ai-messages").scrollTop = $("central-ai-messages").scrollHeight;
     try {
-      const response = await api("/api/central-ai/chat-stream", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({message, session_id:session.codexSessionId || undefined, context:{workers:latestWorkers.map(w=>({machine_id:w.machine_id,hostname:w.hostname,status:w.status,last_seen_at:w.last_seen_at,meta:{local_ips:w.meta?.local_ips||[]}}))}})});
+      await persistSession(session);
+      const response = await api("/api/central-ai/chat-stream", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({message, images, session_id:session.codexSessionId || undefined, context:{workers:latestWorkers.map(w=>({machine_id:w.machine_id,hostname:w.hostname,status:w.status,last_seen_at:w.last_seen_at,meta:{local_ips:w.meta?.local_ips||[]}}))}})});
       if (!response.ok) { const data = await response.json(); throw Error(data.error || ("请求失败（HTTP " + response.status + "）")); }
       if (!response.body) throw Error("浏览器不支持读取流式响应");
       let trace = "", completed = false, buffer = "";
@@ -131,12 +135,17 @@ export async function mount() {
         if (done) { if (buffer.trim()) await consume(buffer); break; }
       }
       if (!completed) throw Error("连接中断，未收到执行完成通知");
+      if (active === session) attachments.clear();
       await refresh();
     } catch (err) {
+      if (active === session) input.value = original;
       const errorHtml = "请求失败：" + escapeHtml(err.message);
       pendingMessage.html = (pendingMessage.html === "分析中..." ? "" : pendingMessage.html.replace(/分析中\.\.\.$/, "")) + `<div class="assistant-final-response">${errorHtml}</div>`;
       if (active === session) renderMessages();
-      await persistSession(session);
+      try { await persistSession(session); } catch (error) {
+        pendingMessage.html += escapeHtml(error.message);
+        if (active === session) renderMessages();
+      }
     } finally { pendingSessions.delete(session.id); input.disabled = !active || pendingSessions.has(active.id); $("central-ai-messages").scrollTop = $("central-ai-messages").scrollHeight; }
   };
   const stored = localStorage.getItem("central-ai-sessions");

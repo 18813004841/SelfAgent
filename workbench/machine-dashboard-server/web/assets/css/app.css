@@ -1675,3 +1675,11 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .analysis-side-toggle::-webkit-details-marker { display: none; }
 .analysis-side-toggle::before { content: ""; position: absolute; top: 50%; left: 4px; width: 2px; height: 28px; border-radius: 2px; background: #0f766e; transform: translateY(-50%); }
 .analysis-side-toggle::after { content: none; }
+
+.chat-composer:has(.codex-images) { flex-wrap: wrap; }
+.codex-images { display:flex; flex:1 0 100%; gap:6px; min-width:0; overflow-x:auto; }
+.codex-images:empty, .codex-images ~ input[type=file][hidden] { display:none; }
+.codex-images button { display:flex; align-items:center; gap:6px; padding:4px 8px; white-space:nowrap; }
+.codex-images img { width:48px; height:42px; object-fit:contain; border-radius:4px; }
+.codex-images + button { white-space:nowrap; }
+.codex-images + button:has(~ :disabled:is(textarea,input)) { opacity:.5; cursor:not-allowed; }

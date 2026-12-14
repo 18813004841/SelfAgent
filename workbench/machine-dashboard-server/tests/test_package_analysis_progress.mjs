@@ -15,7 +15,7 @@ assert.equal(progressForTask({status:"completed", events:complete}).percent, 100
 assert.equal(progressForTask({events:[{message:"读取归档日志：开始"}]}).stages.archive, "active");
 
 const elements = new Map();
-function element() { return {textContent:"", value:"", dataset:{}, disabled:false, classList:{toggle(){}}, setAttribute(){}, querySelector(){return null;}, replaceChildren(){}}; }
+function element() { return {textContent:"", value:"", dataset:{}, disabled:false, before(){}, classList:{toggle(){}}, setAttribute(){}, querySelector(){return null;}, replaceChildren(){}}; }
 for (const id of [
   "analysis-input", "analysis-log", "analysis-detail-title", "analysis-detail-status", "analysis-output-state",
   "analysis-message", "progress-percent", "progress-caption", "run-analysis", "pause-analysis",
@@ -30,6 +30,7 @@ const edges = ["parse-archive","archive-analysis","archive-worker","worker-analy
 });
 let tick, cleared = false, requests = 0;
 globalThis.document = {
+  createElement: element,
   querySelector: selector => elements.get(selector),
   querySelectorAll: selector => ({
     ".progress-node": nodes,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tempfile
 import json
 import os
 import shutil
@@ -59,6 +60,8 @@ class CodexCliClient:
         return command
 
     def execute(self, prompt: str, *, cwd: str | Path, session_id: str | None = None,
+                image_paths: tuple[str | Path, ...] | list[str | Path] = (),
+                images: tuple[tuple[str, bytes], ...] = (),
                 cancel: Callable[[], bool] | None = None,
                 on_event: Callable[[dict[str, Any]], None] | None = None,
                 config_overrides: dict[str, str] | None = None,
@@ -106,7 +109,20 @@ class CodexCliClient:
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=10)
+        temp = None
         try:
+            for path in image_paths:
+                args += ["--image", str(Path(path).resolve(strict=True))]
+            if images:
+                run = storage.RUN_DIR
+                run.mkdir(parents=True, exist_ok=True)
+                temp = tempfile.TemporaryDirectory(dir=run, prefix="codex-")
+                for index, (ext, content) in enumerate(images):
+                    if ext not in ("png", "jpg", "webp", "gif"):
+                        raise CodexCliError("不支持的图片格式")
+                    path = Path(temp.name) / f"{index}.{ext}"
+                    path.write_bytes(content)
+                    args += ["--image", str(path)]
             proc = subprocess.Popen(args, cwd=str(project), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                                     start_new_session=True)
@@ -179,5 +195,9 @@ class CodexCliClient:
         except OSError as exc:
             raise CodexCliError(str(exc)) from exc
         finally:
-            if proc is not None and proc.poll() is None:
-                stop_process()
+            try:
+                if proc is not None and proc.poll() is None:
+                    stop_process()
+            finally:
+                if temp is not None:
+                    temp.cleanup()

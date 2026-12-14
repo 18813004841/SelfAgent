@@ -1,4 +1,5 @@
 from . import router
+from .codex_images import chat_images
 from package_error_analysis.pipeline import ask_task, create_task, delete_task, get_task, list_tasks, set_pause
 
 @router.route("GET", "/api/package-error-analysis/tasks")
@@ -19,7 +20,10 @@ def chat(ctx):
     if not task_id:
         raise ValueError("缺少分析任务")
     message = str(ctx.body.get("message", "")).strip()
-    ctx.request.send_json(200, {"ok": True, "task": ask_task(task_id, message)})
+    images = chat_images(ctx.body)
+    if images and not message:
+        message = "请分析所附图片"
+    ctx.request.send_json(200, {"ok": True, "task": ask_task(task_id, message, images=images)})
     return True
 
 @router.route("POST", "/api/package-error-analysis/pause")

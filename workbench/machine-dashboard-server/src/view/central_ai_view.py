@@ -15,6 +15,7 @@ from functools import wraps
 from typing import Any
 
 from . import router
+from .codex_images import chat_images
 from .logging import get_logger
 
 logger = get_logger("central_ai", "central-server")
@@ -113,6 +114,9 @@ def _get_workers() -> list[dict[str, Any]]:
 @_guard_session
 def handle(ctx):
     message = str(ctx.body.get("message", "")).strip()
+    images = chat_images(ctx.body)
+    if images and not message:
+        message = "请分析所附图片"
     if not message:
         raise ValueError("message 不能为空")
     logger.info("central_ai.request.begin message_length=%s", len(message))
@@ -183,7 +187,7 @@ def handle(ctx):
         try:
             logger.info("central_ai.codex.begin model=%s", model)
             result = CodexCliClient(model=model, timeout=900).execute(
-                prompt, cwd=control_root, session_id=str(ctx.body.get("session_id") or "") or None,
+                prompt, cwd=control_root, images=images, session_id=str(ctx.body.get("session_id") or "") or None,
                 config_overrides=config, ignore_user_config=False,
                 on_event=on_event if streaming else None, cancel=lambda: disconnected)
             break

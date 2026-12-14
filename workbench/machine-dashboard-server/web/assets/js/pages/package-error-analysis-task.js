@@ -1,3 +1,4 @@
+import { imageComposer } from "../shared/codex-images.js";
 import { createPageScope } from "../shared/page-scope.js";
 
 const STAGES = ["parse", "archive", "worker", "analysis", "save_result"];
@@ -45,6 +46,7 @@ export async function mount() {
   const logDisclosure = q("#analysis-log-disclosure");
   const flowDisclosure = q("#analysis-flow-disclosure");
   const chatLog = q("#analysis-chat-log"), chatInput = q("#analysis-chat-input"), chatSend = q("#analysis-chat-send"), chatMsg = q("#analysis-chat-message");
+  const attachments = imageComposer(chatInput);
   let displayedTaskId, displayedTerminal;
   document.querySelectorAll(".analysis-fold .analysis-fold-title").forEach(button => {
     button.onclick = () => {
@@ -141,10 +143,11 @@ export async function mount() {
     log.dataset.taskId = task.id;
     if (follow) log.scrollTop = log.scrollHeight;
     state.textContent=task.status === "completed" ? "分析完成" : task.status === "failed" ? "分析失败" : "分析中…";
+    attachments.select(task.id);
     const ready = ["completed", "failed"].includes(task.status) && task.codex_session_id && task.log_path;
     const chatRunning = Boolean(task.chat_running);
     chatSend.disabled = !ready || chatRunning || chatSend.dataset.busy === "1";
-    chatInput.disabled = !ready || chatRunning;
+    chatInput.disabled = chatSend.disabled;
     chatInput.readOnly = chatRunning;
     if (chatRunning) chatMsg.textContent = "正在根据这次分析继续回答…";
     const progress = (task.events || []).filter(event => (event.message || "").startsWith("Codex ")).slice(-8);
@@ -195,14 +198,17 @@ export async function mount() {
     finally { busy=false; if (!polling) run.disabled=false; }
   };
   chatSend.onclick = async () => {
-    const text = chatInput.value.trim();
+    if (chatSend.disabled) return;
+    const draft = attachments.read();
+    if (!draft) return;
+    const {message: text, images, label} = draft;
     if (!text || !window.__analysisTaskId) { chatMsg.textContent = text ? "请先完成一次分析" : "请输入问题"; return; }
     const row = document.createElement("div");
     row.className = "analysis-chat-item user";
     const who = document.createElement("strong");
     who.textContent = "我";
     const body = document.createElement("p");
-    body.textContent = text;
+    body.textContent = label;
     row.append(who, body);
     chatLog.append(row);
     chatLog.scrollTop = chatLog.scrollHeight;
@@ -212,11 +218,17 @@ export async function mount() {
     chatSend.dataset.busy = "1"; chatSend.disabled = true; chatMsg.textContent = "正在根据这次分析继续回答…";
     const timer = pageScope.setInterval(() => { read(window.__analysisTaskId).catch(() => {}); }, 800);
     try {
-      const r = await pageScope.fetch("/api/package-error-analysis/chat", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({task_id: window.__analysisTaskId, message: text})});
+      const r = await pageScope.fetch("/api/package-error-analysis/chat", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({task_id: window.__analysisTaskId, message: text, images})});
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || "继续分析失败");
+      delete chatSend.dataset.busy;
+      attachments.clear();
       chatMsg.textContent = ""; render(d.task);
-    } catch (e) { chatMsg.textContent = e.message; }
+    } catch (e) {
+      chatInput.disabled = chatInput.readOnly = false;
+      chatInput.value = text;
+      chatMsg.textContent = e.message;
+    }
     finally {
       window.clearInterval(timer);
       delete chatSend.dataset.busy;
