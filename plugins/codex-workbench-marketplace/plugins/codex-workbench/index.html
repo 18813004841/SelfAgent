@@ -1,11 +1,11 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SelfAgent 插件</title><style>
 :root{font-family:system-ui,"Microsoft YaHei",sans-serif;color:#142746;background:#fff}*{box-sizing:border-box}body{margin:0}main{max-width:1100px;margin:auto;padding:48px 32px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.brand{font-size:17px;letter-spacing:.12em;color:#315fae;font-weight:750}.versionbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid #d4e2f5;border-radius:24px;background:#f1f6fc;padding:8px 14px;font-size:14px}.versionbar button,.back{border:0;background:transparent;color:#1753af;font:inherit;font-weight:650;cursor:pointer}.versionbar button:disabled{opacity:.55;cursor:wait}button:focus-visible{outline:3px solid #83aaf0;outline-offset:3px}[hidden]{display:none!important}h1{font-size:38px;margin:52px 0 8px}p{line-height:1.6;color:#5a6d88}.intro{margin:0 0 36px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.card{display:flex;align-items:center;gap:22px;text-align:left;width:100%;min-height:150px;padding:24px;border:1px solid #cdddf1;border-radius:14px;background:#fff;color:inherit;cursor:pointer;font:inherit}.card:hover{background:#f7faff;border-color:#80a9df}.icon{display:grid;place-items:center;flex:none;width:68px;height:68px;border-radius:14px;background:#edf4fc;color:#1554b5;font-size:30px}.card strong{display:block;font-size:22px}.card small{display:block;color:#5a6d88;line-height:1.5;margin-top:8px;font-size:14px}.arrow{margin-left:auto;color:#1554b5;font-size:25px}#status{font-size:13px;color:#5a6d88;overflow-wrap:anywhere}.detail{margin-top:50px}.detail h1{margin:24px 0 8px}.detail-box{border:1px solid #d4e2f5;border-radius:14px;padding:16px;margin-top:16px}details summary{cursor:pointer;color:#315fae;font-weight:600}details p{margin:10px 0;font-size:14px}.back{padding:0}@media(max-width:650px){main{padding:28px 20px}.grid{grid-template-columns:1fr}h1{font-size:32px;margin-top:40px}.card{min-height:120px}}
-.chat-progress{color:#62718a;font-size:13px;line-height:1.55}#chat{height:300px;overflow:auto;border:1px solid #d4e2f5;border-radius:10px;padding:12px;white-space:pre-wrap}.chat-head{display:flex;justify-content:space-between;margin:18px 0 10px}#chat-form{display:flex;gap:10px;margin-top:12px}#message{flex:1;min-height:65px;padding:10px;font:inherit}.small-note{font-size:13px}
+.chat-progress{color:#62718a;font-size:13px;line-height:1.55}#chat{height:300px;overflow:auto;border:1px solid #d4e2f5;border-radius:10px;padding:12px;white-space:pre-wrap}.chat-head{display:flex;justify-content:space-between;margin:18px 0 10px}:is(#chat-form,#frontend-form){display:flex;gap:10px;margin-top:12px}:is(#message,#frontend-message){flex:1;min-height:65px;padding:10px;font:inherit}.small-note{font-size:13px}
 body.analysis-open{background:#faf9f7;color:#222120}
 body.analysis-open main{max-width:none;padding:0}
 body.analysis-open #detail{margin:0}
 body.analysis-open #detail>.back,body.analysis-open #detail-title{display:none}
-#analysis{margin:0;padding:0;border:0;display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+:is(#analysis,#frontend){margin:0;padding:0;border:0;display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
 .analysis-bar{padding:12px 26px;border-bottom:1px solid #dedbd6}
 .analysis-bar button,.analysis-panel button{font:inherit;border:1px solid #d4d0cb;background:#fff;color:#242321;border-radius:8px;padding:7px 12px;cursor:pointer}
 .analysis-bar button:hover,.analysis-panel button:hover{background:#f0eeeb}
@@ -17,12 +17,12 @@ body.analysis-open #detail>.back,body.analysis-open #detail-title{display:none}
 .analysis-conversation{min-width:0;display:flex;flex-direction:column;min-height:0}
 .analysis-history{min-height:0;flex:1;overflow:auto;scrollbar-gutter:stable;padding:28px 28px 16px}
 .analysis-flow{max-width:830px;margin:0 auto}
-#analysis #chat{height:auto;min-height:0;border:0;padding:0;background:transparent;overflow:visible;overflow-wrap:anywhere;line-height:1.7}
+:is(#analysis #chat,#frontend-chat){height:auto;min-height:0;border:0;padding:0;background:transparent;overflow:visible;overflow-wrap:anywhere;line-height:1.7}
 #analysis .chat-progress{color:#6b6661}
 .chat-user{display:table;margin:12px 0 16px auto;padding:8px 14px;border-radius:14px;background:#eeece8;white-space:pre-wrap}
-#analysis #chat-form{width:100%;max-width:885px;margin:0 auto;padding:12px 27px 20px;align-items:center}
-#analysis #message{min-width:0;min-height:48px;max-height:140px;resize:vertical;border:1px solid #cbc7c1;border-radius:14px;background:#fff;color:inherit}
-#analysis #chat-form button{border-radius:50%;width:40px;height:40px;padding:0;font-size:21px}
+:is(#analysis #chat-form,#frontend-form){width:100%;max-width:885px;margin:0 auto;padding:12px 27px 20px;align-items:center}
+:is(#analysis #message,#frontend-message){min-width:0;min-height:48px;max-height:140px;resize:vertical;border:1px solid #cbc7c1;border-radius:14px;background:#fff;color:inherit}
+:is(#analysis #chat-form,#frontend-form) button{border-radius:50%;width:40px;height:40px;padding:0;font-size:21px}
 .analysis-panel{min-width:0;overflow:auto;border-left:1px solid #dedbd6;padding:22px 20px;overflow-wrap:anywhere}
 .analysis-panel h2{font-size:19px;margin:0 0 20px}
 .analysis-panel p{margin:8px 0;color:#59544e;font-size:14px}
@@ -30,6 +30,8 @@ body.analysis-open #detail>.back,body.analysis-open #detail-title{display:none}
 .analysis-panel details{border-top:1px solid #e3e0db;padding:14px 0}
 .analysis-panel summary{cursor:pointer;color:#514d48}
 .project-row,.status-row{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:11px 0;font-size:14px}
+#frontend-project-path{max-width:min(30vw,36rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#625d57;font-size:13px}
+#frontend-project-actions{min-width:0;flex-wrap:wrap}
 #project-path{display:inline-block;background:#eeece8;border-radius:5px;padding:3px 7px;overflow-wrap:anywhere}
 .status-list{margin:16px 0;padding:6px 0;border-top:1px solid #e3e0db}
 .status-row span:last-child{color:#5d5852;text-align:right}
@@ -50,12 +52,139 @@ body.analysis-open #detail>.back,body.analysis-open #detail-title{display:none}
 #project-path { min-width:0; }
 .project-change { flex-shrink:0; }
 @media(max-width:720px){
- #analysis{height:auto}.analysis-bar{padding:10px 14px}.analysis-layout{grid-template-columns:minmax(0,1fr)}
+ :is(#analysis,#frontend){height:auto}.analysis-bar{padding:10px 14px}.analysis-layout{grid-template-columns:minmax(0,1fr)}
  .analysis-conversation{height:auto;min-height:52dvh}.analysis-history{padding:16px;max-height:60dvh}
- #analysis #chat-form{padding:10px 16px}
- #analysis #chat-form button,.analysis-actions button,.versionbar button,.analysis-home,.project-change { min-height:44px; }
- #analysis #chat-form button { min-width:44px; }
+ :is(#analysis #chat-form,#frontend-form){padding:10px 16px}
+ :is(#analysis #chat-form,#frontend-form) button,.analysis-actions button,.versionbar button,.analysis-home,.project-change { min-height:44px; }
+ :is(#analysis #chat-form,#frontend-form) button { min-width:44px; }
  .analysis-panel{border-left:0;border-top:1px solid #dedbd6;padding:16px}
+}
+
+#frontend .frontend-layout{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,42%);grid-template-rows:auto minmax(0,1fr);
+ grid-template-areas:"workspace tools" "workspace chat";min-height:0;
+}
+.frontend-workspace{grid-area:workspace;min-width:0;min-height:0;overflow:auto;padding:24px 28px;border:0}
+.frontend-workspace h2{font-size:22px;margin:0 0 18px}
+.frontend-tools{grid-area:tools;padding:12px 16px;border-left:1px solid #dedbd6;border-bottom:1px solid #dedbd6}
+#frontend-tabs{display:flex;gap:8px;flex-wrap:wrap;min-width:0}
+#frontend-area-add{margin-inline-start:auto}
+#frontend-function{
+ --settings-accent:#4c41ad;--settings-border:#dedbd6;--settings-text:#242321;--settings-muted:#625d57;
+ width:min(58rem,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);padding:0;
+ border:1px solid var(--settings-border);border-radius:16px;background:#fff;color:var(--settings-text);
+ box-shadow:0 20px 68px #201a3838;
+}
+html:has(#frontend-function[open]){overflow:hidden}
+#frontend-function::backdrop{background:#211b4059}
+#frontend-function-form{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:calc(100dvh - 26px)}
+.settings-header,.settings-footer{padding:16px 20px;background:#fff}
+.settings-header{border-bottom:1px solid var(--settings-border)}
+#frontend-function-title{font-size:20px;line-height:1.35;margin:0}
+.settings-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 20px}
+#frontend-function .settings-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px}
+.function-pane{min-width:0}
+.function-pane>div>label,.function-prompt-header label{font-weight:650}
+.function-pane-config{border-inline-start:1px solid var(--settings-border);padding-inline-start:20px}
+.function-prompt-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.function-prompt-controls{display:flex;gap:6px;flex-wrap:wrap}
+#frontend-area-prompt{min-height:clamp(120px,24vh,240px)}
+#frontend-area-prompt[readonly]{background:#f4f2f6;color:#554e60;resize:none}
+#frontend-function #function-prompt-save{color:var(--settings-accent);border-color:var(--settings-accent)}
+#frontend-function-list{display:grid;gap:10px}
+#frontend-function fieldset{min-width:0;margin:0;border:1px solid var(--settings-border);border-radius:10px;padding:6px 12px 10px;background:#faf9f7}
+#frontend-function legend{font-weight:650;overflow-wrap:anywhere;max-width:100%;padding:0 4px}
+#frontend-function input{
+ width:100%;min-width:0;min-height:44px;border:1px solid #b7b0aa;border-radius:8px;
+ padding:8px 10px;font:inherit;color:inherit;background:#fff;
+}
+#frontend-function input::placeholder{color:#726b64}
+#frontend-function :is(input,button,textarea):focus-visible{outline:2px solid var(--settings-accent);outline-offset:2px}
+.settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px}
+.settings-skill-row{grid-template-columns:minmax(0,1fr) auto auto}
+.settings-area-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+
+
+.settings-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--settings-border)}
+#frontend-function-status{margin:0;flex:1 1 12rem;color:#8c2a32;font-size:14px;overflow-wrap:anywhere}
+#frontend-function-status:empty{display:none}
+#frontend-function button{
+ min-height:44px;border:1px solid #c6c0ba;border-radius:8px;padding:7px 12px;
+ font:inherit;font-size:14px;font-weight:600;color:inherit;background:#fff;cursor:pointer;
+}
+#frontend-function button:hover{background:#f2efec}
+#frontend-function .settings-add-skill{color:var(--settings-accent);border-color:transparent;background:transparent}
+#frontend-function .settings-remove{color:#853841;border-color:transparent;background:transparent}
+#frontend-function .settings-remove:hover{background:#f7e8e9}
+#frontend-function .settings-icon{width:44px;padding:0;font-size:20px;line-height:1}
+#frontend-function #frontend-function-save{border-color:var(--settings-accent);background:var(--settings-accent);color:#fff}
+#frontend-function #frontend-function-save:hover{background:#403497}
+#frontend-function button:disabled{opacity:.55;cursor:default}
+@media(max-width:640px){
+ #frontend-function .settings-body{grid-template-columns:minmax(0,1fr);gap:14px}
+ .function-pane-config{border-inline-start:0;padding-inline-start:0;border-top:1px solid var(--settings-border);padding-top:14px}
+ #frontend-function .frontend-input{min-height:96px}
+}
+@media(max-width:440px){
+ .settings-header,.settings-body,.settings-footer{padding-inline:12px}
+ #frontend-function fieldset{padding-inline:8px}
+ #frontend-function-status{flex-basis:100%}
+}
+.frontend-tools button[aria-pressed="true"]{border-color:#4c41ad;background:#f3f0fe;color:#403497}
+.frontend-conversation{grid-area:chat;border-left:1px solid #dedbd6}
+#frontend-chat{white-space:pre-wrap}
+#frontend-chat .chat-user{overflow-wrap:anywhere}
+.frontend-input{display:block;width:100%;min-height:clamp(140px,32vh,320px);margin:8px 0 12px;padding:8px;font:inherit;color:inherit;border:1px solid #cbc7c1;border-radius:7px;resize:vertical}
+#document-form{max-width:34rem}
+#document-links{display:grid;gap:4px;max-height:12rem;overflow:auto;margin:6px 0 8px;padding:3px}
+.document-link-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.document-link-row input{min-height:36px;margin:0;padding:4px 8px}
+.document-link-row button,#document-add{min-width:36px;min-height:36px;padding:0;font-size:18px}
+@media(max-width:720px){
+ .document-link-row input,.document-link-row button,#document-add{min-height:44px}
+ .document-link-row button,#document-add{min-width:44px}
+}
+#frontend-chat .document-progress{display:block;margin:8px 0;line-height:1.6}
+#frontend-document{height:100%;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px}
+#frontend-document:has(#document-toc:not([hidden])){grid-template-columns:clamp(105px,23%,220px) minmax(0,1fr)}
+#frontend-document.toc-collapsed:has(#document-toc:not([hidden])){grid-template-columns:44px minmax(0,1fr)}
+#document-main{display:flex;flex-direction:column;min-height:0;min-width:0}
+#document-main>h2{flex:none}
+
+#document-output{flex:1;min-height:0;min-width:0;margin-top:16px;overflow:auto;padding-inline-end:5px}
+#document-main:has(#document-output:not([hidden])) #document-empty{display:none}
+#document-output>h3{margin-top:0}
+#document-form details{margin:4px 0 8px}
+#document-toc{min-height:0;display:flex;flex-direction:column;align-items:stretch;border:1px solid #dedbd6;border-radius:10px;background:#faf9f7;padding:6px}
+#document-toc-list{min-height:0;overflow:auto}
+#document-toc-toggle{align-self:start}
+#document-toc-toggle{min-width:30px;padding:4px 6px}
+#document-toc ul{list-style:none;padding-inline-start:12px;margin:5px 0}
+#document-toc-list>ul{padding:0}
+#document-toc button:not(#document-toc-toggle){border:0;background:transparent;text-align:left;width:100%;overflow-wrap:anywhere;padding:5px}
+#document-toc button[aria-current]{color:#403497;background:#ede9fa!important}
+#document-result{min-width:0;overflow-wrap:anywhere;line-height:1.6}
+#document-result h4,#document-result h5,#document-result h6{font-size:1rem;margin:0 0 8px;scroll-margin-top:12px}
+.document-function{border:1px solid #dedbd6;border-radius:10px;padding:12px;margin-bottom:12px}
+.document-code{margin:8px 0 12px}
+.document-code figcaption{font-size:13px;color:#5b5266}
+.document-code pre{margin:3px 0;max-width:100%;overflow:auto;padding:10px;border-radius:8px;background:#f1eef6}
+@media(max-width:720px){#frontend-document{height:max(320px,calc(100dvh - 125px));gap:6px}}
+.document-function .document-function{margin:12px 0 0;border-inline-start:3px solid #ded6f4}
+.document-description,.document-material{white-space:pre-wrap}
+.document-pending{color:#765016}
+.document-module>h4{font-size:1.1rem}
+.document-function p,.document-function ul{margin:4px 0 10px}
+.document-figures figure{margin:8px 0}
+.document-figures img{max-width:100%;height:auto}
+@media(max-width:650px){.document-function{padding:7px}}
+.frontend-authorization img{display:block;width:160px;max-width:100%;margin-top:12px;background:white}
+#frontend-status{margin:8px 0;color:#59544e}
+@media(max-width:720px){
+ #frontend .frontend-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;grid-template-areas:"tools" "workspace" "chat"}
+ .frontend-tools,.frontend-conversation{border-left:0}
+ .frontend-workspace{padding:16px}
+ .frontend-conversation{border-top:1px solid #dedbd6}
 }
 </style></head><body><main><header id="home-header"><div class="brand">SELFAGENT</div><div class="versionbar"><span id="version">加载中…</span><span id="status" role="status">正在连接插件…</span><button id="check">检查更新</button><button id="install" hidden>安装更新</button><button id="restart">重启 Codex</button></div></header><section id="home"><h1>功能中心</h1><div class="grid" id="features"></div></section><section id="detail" class="detail" hidden><button class="back" id="back">← 返回功能中心</button><h1 id="detail-title"></h1><div id="analysis" hidden>
  <header class="analysis-bar">
@@ -85,8 +214,792 @@ body.analysis-open #detail>.back,body.analysis-open #detail-title{display:none}
    <details><summary id="capture-log-label">采集日志</summary><pre id="capture-log" tabindex="0" role="region" aria-labelledby="capture-log-label"></pre></details>
   </aside>
  </div>
+</div><div id="frontend" hidden>
+ <header class="analysis-bar">
+  <div class="analysis-title"><button class="analysis-home" id="frontend-back" aria-label="返回功能中心">返回</button><strong>SelfAgent 工作台</strong><span>前端开发助手</span></div>
+  <div class="analysis-actions" id="frontend-project-actions"><span id="frontend-project-path" role="status">未绑定工程</span><button id="frontend-project-bind" type="button">绑定工程</button><button id="frontend-pause" disabled>暂停</button><button id="frontend-reset">新建对话</button></div>
+ </header>
+ <div class="frontend-layout">
+  <nav class="frontend-tools analysis-actions analysis-bar" aria-label="开发助手功能">
+   <div id="frontend-tabs"></div>
+   <button id="frontend-area-add" type="button" aria-haspopup="dialog">＋ 添加功能</button>
+  </nav>
+  <div class="frontend-workspace analysis-panel">
+   <section id="frontend-document" aria-labelledby="frontend-document-title">
+     <nav id="document-toc" aria-label="功能目录" hidden>
+      <button type="button" id="document-toc-toggle" aria-expanded="true" aria-controls="document-toc-list" aria-label="收起目录">←</button>
+      <div id="document-toc-list"></div>
+     </nav>
+    <div id="document-main">
+    <h2 id="frontend-document-title">需求拆解</h2><p id="document-empty">执行文档解读或使用需求拆解功能后，结果会显示在这里。</p>
+
+    <section id="document-output" aria-labelledby="document-result-title" hidden>
+     <h3 id="document-result-title">解读结果</h3><div id="document-result"></div>
+    </section>
+    </div>
+   </section>
+  </div>
+  <section class="analysis-conversation frontend-conversation" aria-label="AI 对话区">
+   <div id="frontend-history" class="analysis-history" tabindex="0" role="region" aria-label="AI 对话记录"><div class="analysis-flow">
+    <div id="frontend-chat" role="log" aria-label="对话消息"></div>
+    <p id="frontend-status" role="status"></p>
+   </div></div>
+   <form id="frontend-form"><textarea id="frontend-message" aria-label="前端开发问题" placeholder="输入前端开发问题" required></textarea><button type="submit" aria-label="发送" title="发送">↑</button></form>
+  </section>
+ </div>
+ <dialog id="frontend-function" aria-labelledby="frontend-function-title">
+  <form id="frontend-function-form">
+   <div class="settings-header"><h2 id="frontend-function-title"></h2></div>
+   <div class="settings-body">
+    <div class="function-pane">
+    <div id="frontend-new-area" hidden><label for="frontend-area-name">功能名称</label><input id="frontend-area-name" maxlength="40" required></div>
+    <div id="document-form" hidden>
+     <label for="document-link">文档链接</label>
+     <div id="document-links">
+      <div class="document-link-row">
+       <input id="document-link" name="document-link" type="url" placeholder="https://" pattern="https?://.+" aria-label="文档链接 1">
+       <button type="button" aria-label="删除文档链接 1" title="删除链接">×</button>
+      </div>
+     </div>
+     <button id="document-add" type="button" aria-label="添加文档链接" title="添加文档链接">＋</button>
+    </div>
+    <div id="frontend-function-task" hidden><label for="frontend-task">任务说明</label><textarea id="frontend-task" class="frontend-input" maxlength="60000"></textarea></div>
+     <button id="frontend-function-delete" type="button" class="settings-remove">删除功能</button>
+    </div>
+    <div class="function-pane function-pane-config">
+     <div class="function-prompt-header">
+      <label for="frontend-area-prompt">功能提示词</label>
+      <div class="function-prompt-controls">
+       <button id="function-prompt-edit" type="button" aria-controls="frontend-area-prompt">编辑</button>
+       <button id="function-prompt-reset" type="button" hidden>重置</button>
+       <button id="function-prompt-save" type="button" hidden>保存</button>
+      </div>
+     </div>
+     <textarea id="frontend-area-prompt" class="frontend-input" maxlength="60000" readonly placeholder="尚未设置提示词"></textarea>
+     <div id="frontend-function-list"></div>
+     <button id="frontend-skill-save" type="button">保存 Skill</button>
+    </div>
+   </div>
+   <div class="settings-footer">
+    <p id="frontend-function-status" role="status"></p>
+    <button id="frontend-function-cancel" type="button">关闭</button>
+    <button id="frontend-function-save" type="submit">执行</button>
+   </div>
+  </form>
+ </dialog>
 </div><div class="detail-box" id="placeholder"><p>这是功能页面占位，具体内容将在后续添加。</p></div></section></main><script>
-(()=>{const features=[['代码辅助分析','绑定 Unity 工程，检查分析工具。','◇'],];const grid=document.getElementById('features');features.forEach(([name,description,icon])=>{const b=document.createElement('button');b.className='card';b.type='button';const i=document.createElement('span');i.className='icon';i.setAttribute('aria-hidden','true');i.textContent=icon;const content=document.createElement('span'),title=document.createElement('strong'),text=document.createElement('small'),arrow=document.createElement('span');title.textContent=name;text.textContent=description;content.append(title,text);arrow.className='arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='→';b.append(i,content,arrow);b.onclick=()=>{document.getElementById('home').hidden=true;document.getElementById('detail').hidden=false;document.getElementById('detail-title').textContent=name;document.getElementById('analysis').hidden=name!=='代码辅助分析';document.getElementById('home-header').hidden=name==='代码辅助分析';document.body.classList.toggle('analysis-open',name==='代码辅助分析');document.getElementById('placeholder').hidden=name==='代码辅助分析';if(name==='代码辅助分析'){document.getElementById('analysis-back').focus();loadProject();}};grid.append(b);});document.getElementById('back').onclick=()=>{document.getElementById('detail').hidden=true;document.getElementById('home').hidden=false;document.getElementById('home-header').hidden=false;document.body.classList.remove('analysis-open');grid.querySelector('button')?.focus();};document.getElementById('analysis-back').onclick=()=>document.getElementById('back').click();let id=0;const pending=new Map(),$=x=>document.getElementById(x);function request(method,params,timeout=70000){return new Promise((resolve,reject)=>{const i=++id,t=setTimeout(()=>{pending.delete(i);reject(Error('宿主未响应'));},timeout);pending.set(i,{resolve,reject,t});window.parent.postMessage({jsonrpc:'2.0',id:i,method,params},'*');});}window.addEventListener('message',e=>{if(e.source!==window.parent||e.data?.jsonrpc!=='2.0')return;const p=pending.get(e.data.id);if(!p)return;pending.delete(e.data.id);clearTimeout(p.t);e.data.error?p.reject(Error(e.data.error.message||'请求失败')):p.resolve(e.data.result);});async function call(name,args={},timeout=70000){const r=await request('tools/call',{name,arguments:args},timeout),t=r?.content?.find(x=>x.type==='text')?.text||'';if(r?.isError)throw Error(t||'操作失败');return JSON.parse(t);}let cursor=0,started=false,polling=false;const states={notStarted:'未采样',idle:'未采样',starting:'正在注册',watching:'正在监听',cancelling:'正在取消',completed:'已完成',expired:'已超时',cancelled:'已取消',failed:'采样失败',interrupted:'已中断'};function renderProfiler(d={status:'notStarted'}){$('profiler-status').textContent=(states[d.status]||d.status)+(d.error?'（'+d.error+'）':'');}function scrollHistory(){const history=$('analysis-history');history.scrollTop=history.scrollHeight;}
+(()=>{const features=[['代码辅助分析','绑定 Unity 工程，检查分析工具。','◇'],['前端开发助手','解读文档、生成测试用例，与 AI 讨论前端开发问题。','▤']];const grid=document.getElementById('features');features.forEach(([name,description,icon])=>{const b=document.createElement('button');b.className='card';b.type='button';const i=document.createElement('span');i.className='icon';i.setAttribute('aria-hidden','true');i.textContent=icon;const content=document.createElement('span'),title=document.createElement('strong'),text=document.createElement('small'),arrow=document.createElement('span');title.textContent=name;text.textContent=description;content.append(title,text);arrow.className='arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='→';b.append(i,content,arrow);b.onclick=()=>{const frontend=name==='前端开发助手',workspace=frontend||name==='代码辅助分析';document.getElementById('frontend').hidden=!frontend;document.getElementById('home').hidden=true;document.getElementById('detail').hidden=false;document.getElementById('detail-title').textContent=name;document.getElementById('analysis').hidden=name!=='代码辅助分析';document.getElementById('home-header').hidden=workspace;document.body.classList.toggle('analysis-open',workspace);document.getElementById('placeholder').hidden=workspace;if(name==='代码辅助分析'){document.getElementById('analysis-back').focus();loadProject();}if(frontend){document.getElementById('frontend-back').focus();loadFrontendAreas().catch(error=>frontendState(error.message));loadFrontendProject();}};grid.append(b);});document.getElementById('back').onclick=()=>{document.getElementById('detail').hidden=true;document.getElementById('home').hidden=false;document.getElementById('home-header').hidden=false;document.body.classList.remove('analysis-open');grid.querySelector(document.getElementById('frontend').hidden?'button:first-child':'button:nth-child(2)')?.focus();};document.getElementById('analysis-back').onclick=()=>document.getElementById('back').click();let id=0;const pending=new Map(),$=x=>document.getElementById(x);function request(method,params,timeout=70000){return new Promise((resolve,reject)=>{const i=++id,t=setTimeout(()=>{pending.delete(i);reject(Error('宿主未响应'));},timeout);pending.set(i,{resolve,reject,t});window.parent.postMessage({jsonrpc:'2.0',id:i,method,params},'*');});}window.addEventListener('message',e=>{if(e.source!==window.parent||e.data?.jsonrpc!=='2.0')return;const p=pending.get(e.data.id);if(!p)return;pending.delete(e.data.id);clearTimeout(p.t);e.data.error?p.reject(Error(e.data.error.message||'请求失败')):p.resolve(e.data.result);});async function call(name,args={},timeout=70000){const r=await request('tools/call',{name,arguments:args},timeout),t=r?.content?.find(x=>x.type==='text')?.text||'';if(r?.isError)throw Error(t||'操作失败');return JSON.parse(t);}$('frontend-back').onclick=()=>$('back').click();
+let defaultDocumentPrompt='',frontendAreas=[], areasLoaded=false, activeFrontendArea, settingsDraft, areasRequest, savingAreas=false, functionTrigger;
+const frontendDrafts=new Map();
+const settingsDialog=$('frontend-function');
+
+function renderFrontendAreas(){
+ const tabs=$('frontend-tabs');
+ tabs.replaceChildren();
+ for(const area of frontendAreas){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=area.name;
+  button.dataset.area=area.id;
+  button.setAttribute('aria-haspopup','dialog');
+  button.onclick=()=>openFrontendFunction(area,button);
+  tabs.append(button);
+ }
+ $('frontend-area-add').disabled=!areasLoaded||frontendAreas.length>=30;
+}
+function loadFrontendAreas(){
+ if(!areasRequest){
+  areasRequest=call('frontend_settings').then(data=>{
+   areasLoaded=true;
+   frontendAreas=data.areas;
+   defaultDocumentPrompt=data.defaultDocumentPrompt;
+   renderFrontendAreas();
+  }).finally(()=>{areasRequest=null;});
+ }
+ return areasRequest;
+}
+function renderSettings(){
+ const list=$('frontend-function-list');
+ list.replaceChildren();
+ for(const area of [activeFrontendArea]){
+  const group=document.createElement('fieldset');
+  const title=document.createElement('legend');
+  title.textContent="绑定 Skill";
+  group.append(title);
+  for(const [index,skill] of area.skills.entries()){
+   const row=document.createElement('div');
+   row.className='settings-row settings-skill-row';
+   const input=document.createElement('input');
+   input.value=skill;
+   input.required=true;
+   input.maxLength=1024;
+   input.placeholder='Skill 目录或 SKILL.md 的绝对路径';
+   input.setAttribute('aria-label',area.name+' Skill '+(index+1)+' 路径');
+   input.oninput=()=>{area.skills[index]=input.value;};
+   const remove=document.createElement('button');
+   remove.type='button';
+   remove.className='settings-remove settings-icon';
+   remove.textContent='×';
+   remove.setAttribute('aria-label','删除'+area.name+'的第 '+(index+1)+' 个 Skill');
+   remove.title='删除 Skill';
+   remove.onclick=()=>{area.skills.splice(index,1);renderSettings();};
+   const open=document.createElement('button');
+   open.type='button';
+   open.className='settings-icon';
+   open.textContent='📂';
+   open.title='打开 Skill 文件夹';
+   open.setAttribute('aria-label','打开'+area.name+'的第 '+(index+1)+' 个 Skill 文件夹');
+   open.onclick=async()=>{
+    $('frontend-function-status').textContent='';
+    try{await call('frontend_open_skill_folder',{path:input.value.trim()});}
+    catch(error){$('frontend-function-status').textContent=error.message;}
+   };
+   row.append(input,open,remove);
+   group.append(row);
+  }
+  const actions=document.createElement('div');
+  actions.className='settings-area-actions';
+  const add=document.createElement('button');
+  add.type='button';
+  add.className='settings-add-skill';
+  add.textContent='＋ 添加 Skill';
+  add.disabled=area.skills.length>=11;
+  add.onclick=()=>{
+   area.skills.push('');
+   renderSettings();
+   list.firstElementChild.querySelectorAll('input')[area.skills.length-1].focus();
+  };
+  actions.append(add);
+  group.append(actions);
+  list.append(group);
+ }
+}
+function openFrontendFunction(area,trigger){
+ const creating=!area;
+ functionTrigger=trigger;
+ settingsDraft=structuredClone(frontendAreas);
+ activeFrontendArea=settingsDraft.find(item=>item.id===area?.id);
+ if(creating){
+  activeFrontendArea={id:'custom-'+crypto.randomUUID(),name:'',prompt:'',skills:[]};
+  settingsDraft.push(activeFrontendArea);
+ }
+ const isDocument=area?.id==='document';
+ $('frontend-function-title').textContent=area?.name||'添加功能';
+ $('frontend-new-area').hidden=!creating;
+ $('frontend-area-name').disabled=!creating;
+ $('frontend-area-name').value='';
+ $('document-form').hidden=creating||!isDocument;
+ $('frontend-function-task').hidden=creating||isDocument;
+ $('frontend-task').value=frontendDrafts.get(area?.id)||'';
+ $('frontend-area-prompt').value=activeFrontendArea.prompt||defaultPromptForArea();
+ setPromptEditing(false);
+ $('frontend-task').required=area?.id==='tests';
+ $('frontend-task').disabled=creating||isDocument;
+ for(const input of $('document-links').querySelectorAll('input'))input.disabled=!isDocument;
+ $('frontend-skill-save').hidden=creating;
+ $('frontend-function-delete').hidden=creating||isDocument;
+ $('frontend-function-save').textContent=creating?'添加功能':'执行';
+ $('frontend-function-status').textContent='';
+ renderSettings();
+ settingsDialog.showModal();
+ $(creating?'frontend-area-name':isDocument?'document-link':'frontend-task').focus();
+}
+$('frontend-area-add').onclick=event=>openFrontendFunction(null,event.currentTarget);
+$('frontend-function-cancel').onclick=()=>settingsDialog.close();
+settingsDialog.addEventListener('cancel',event=>{if(savingAreas)event.preventDefault();});
+settingsDialog.addEventListener('close',()=>{
+ if(activeFrontendArea?.id!=='document')frontendDrafts.set(activeFrontendArea?.id,$('frontend-task').value);
+ const matching=[...$('frontend-tabs').children].find(button=>button.dataset.area===activeFrontendArea?.id);
+ (matching||(functionTrigger?.isConnected?functionTrigger:$('frontend-area-add')))?.focus();
+});
+async function saveFrontendAreas(areas){
+ if(JSON.stringify(areas)===JSON.stringify(frontendAreas))return;
+ const data=await call('frontend_settings',{areas});
+ frontendAreas=data.areas;
+ renderFrontendAreas();
+}
+async function changeFrontendArea(action){
+ if(savingAreas)return;
+ savingAreas=true;
+ $('frontend-function-status').textContent='';
+ const fields=[...settingsDialog.querySelectorAll('input,button,textarea')].filter(control=>!control.disabled);
+ for(const field of fields)field.disabled=true;
+ try{await action();}
+ catch(error){$('frontend-function-status').textContent=error.message;}
+ finally{
+  for(const field of fields)field.disabled=false;
+  savingAreas=false;
+ }
+}
+$('frontend-skill-save').onclick=()=>{
+ if([...$('frontend-function-list').querySelectorAll('input')].every(input=>input.reportValidity())){
+  void changeFrontendArea(async()=>{
+   await saveFrontendAreas(settingsDraft);
+   $('frontend-function-status').textContent='Skill 已保存。';
+  });
+ }
+};
+function defaultPromptForArea(){
+ return activeFrontendArea.id==='document'?defaultDocumentPrompt:'';
+}
+function setPromptEditing(editing){
+ $('frontend-area-prompt').readOnly=!editing;
+ $('function-prompt-edit').hidden=editing;
+ $('function-prompt-reset').hidden=!editing;
+ $('function-prompt-save').hidden=!editing;
+}
+$('function-prompt-edit').onclick=()=>{
+ setPromptEditing(true);
+ $('frontend-area-prompt').focus();
+};
+$('function-prompt-reset').onclick=()=>{
+ $('frontend-area-prompt').value=defaultPromptForArea();
+ $('frontend-area-prompt').focus();
+ $('frontend-function-status').textContent='已恢复默认提示词，点击保存后生效。';
+};
+$('function-prompt-save').onclick=async()=>{
+ await changeFrontendArea(async()=>{
+  const value=$('frontend-area-prompt').value;
+  const prompt=value===defaultPromptForArea()?'':value;
+  const {id}=activeFrontendArea;
+  if(frontendAreas.some(area=>area.id===id)){
+   await saveFrontendAreas(frontendAreas.map(area=>area.id===id?{...area,prompt}:area));
+   $('frontend-function-status').textContent='提示词已保存。';
+  }else{
+   $('frontend-function-status').textContent='提示词已加入草稿，添加功能后保存。';
+  }
+  activeFrontendArea.prompt=prompt;
+  $('frontend-area-prompt').value=prompt||defaultPromptForArea();
+  setPromptEditing(false);
+ });
+ if($('frontend-area-prompt').readOnly)$('function-prompt-edit').focus();
+};
+$('frontend-function-delete').onclick=()=>changeFrontendArea(async()=>{
+ await saveFrontendAreas(settingsDraft.filter(area=>area.id!==activeFrontendArea.id));
+ settingsDialog.close();
+});
+$('frontend-function-form').onsubmit=event=>{
+ event.preventDefault();
+ if(!$('frontend-area-prompt').readOnly){
+  $('frontend-function-status').textContent='请先保存正在编辑的提示词。';
+  $('function-prompt-save').focus();
+  return;
+ }
+ const {id}=activeFrontendArea;
+ const creating=!frontendAreas.some(area=>area.id===id);
+ if(!creating&&(frontendBusy||frontendActive)){
+  $('frontend-function-status').textContent='请等待当前任务结束。';
+  return;
+ }
+ const links=id==='document'?[...documentLinks.querySelectorAll('input')].map(input=>input.value.trim()).filter(Boolean):[];
+ if(id==='document'&&!links.length){
+  $('frontend-function-status').textContent='请输入文档链接。';
+  $('document-link').focus();
+  return;
+ }
+ const text=$('frontend-task').value.trim();
+ if(creating){
+  activeFrontendArea.name=$('frontend-area-name').value.trim();
+  if(!activeFrontendArea.name){$('frontend-function-status').textContent='请输入功能名称。';return;}
+ }
+ void changeFrontendArea(async()=>{
+  await saveFrontendAreas(settingsDraft);
+  settingsDialog.close();
+  if(creating)return;
+  if(id==='document'){
+   frontendAppend('文档解读\n'+links.join('\n'),true);
+   void interpretFrontendDocuments(links);
+  }else{
+   const name=activeFrontendArea.name;
+   const prompt=id==='tests'
+    ?'根据下列需求生成前端测试用例，覆盖正常流程、异常和边界条件。每条用例包含前置条件、操作步骤和预期结果。\n\n'+JSON.stringify({内容:text})
+    :'执行「'+name+'」。'+(text?'\n'+text:'');
+   void sendFrontendTask(prompt,[name,text].filter(Boolean).join('\n'),id);
+  }
+ });
+};
+renderFrontendAreas();
+
+let frontendCursor=0,frontendStarted=false,frontendBusy=false,frontendActive=false,frontendPoll;
+let documentTurn=false,documentProgress,documentJson,documentImageIds,documentImageObserver,requirementResult=null,featureTurn=false,featureJson='';
+function renderDocumentResult(raw,allowedImages){
+ const data=JSON.parse(raw);
+ if(typeof data.title!=='string'||!Array.isArray(data.blocks)||!data.blocks.length)throw Error('没有可展示的功能块');
+ const entries=new Map(), roots=[];
+ for(const block of data.blocks){
+  const parent=entries.get(block.parentId);
+  if(typeof block.id!=='string'||entries.has(block.id)||typeof block.title!=='string'||typeof block.description!=='string'
+   ||!Array.isArray(block.imageIds)||!Array.isArray(block.translations)
+   ||(block.parentId!==null&&(!parent||parent.depth>=3)))throw Error('功能块或父子关系无效');
+  const entry={block,depth:parent?parent.depth+1:1,children:[]};
+  entries.set(block.id,entry);
+  (parent?parent.children:roots).push(entry);
+ }
+ const result=$('document-result'), toc=$('document-toc-list');
+ result.replaceChildren();
+ toc.replaceChildren();
+ const element=(tag,text,className)=>{
+  const node=document.createElement(tag);
+  if(text!==undefined)node.textContent=text;
+  if(className)node.className=className;
+  return node;
+ };
+ let current;
+ const targets=new Map(), links=new Map();
+ function select(id){
+  if(current)links.get(current)?.removeAttribute('aria-current');
+  current=id;
+  links.get(id)?.setAttribute('aria-current','location');
+  const heading=targets.get(id);
+  heading.focus({preventScroll:true});
+  heading.scrollIntoView({block:'start'});
+ }
+ function shortcut(entry){
+  const button=element('button',entry.block.title);
+  button.type='button';
+  button.onclick=()=>select(entry.block.id);
+  return button;
+ }
+ function tree(items){
+  const list=element('ul');
+  for(const entry of items){
+   const item=element('li');
+   const button=shortcut(entry);
+   links.set(entry.block.id,button);
+   item.append(button);
+   if(entry.children.length)item.append(tree(entry.children));
+   list.append(item);
+  }
+  return list;
+ }
+ $('document-toc').hidden=data.directory===false;
+ toc.append(tree(roots));
+
+ documentImageObserver?.disconnect();
+ const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(items=>{
+  for(const item of items)if(item.isIntersecting){
+   observer.unobserve(item.target);
+   item.target.loadDocumentImage();
+  }
+ }):null;
+ documentImageObserver=observer;
+ const assigned=new Set();
+ const imageRequests=new Map();
+ function appendDocumentImages(parent,ids,label,heading){
+  const available=[...new Set(ids)].filter(id=>allowedImages.has(id));
+  if(!available.length)return;
+  const figures=element('div',undefined,'document-figures');
+  figures.append(element('strong',heading));
+  for(const [index,id] of available.entries()){
+   assigned.add(id);
+   const figure=element('figure');
+   const note=element('figcaption','正在加载原文图片…');
+   const retry=element('button','重试图片');
+   retry.type='button';
+   retry.hidden=true;
+   figure.append(note,retry);
+   figure.loadDocumentImage=async()=>{
+    retry.hidden=true;
+    note.textContent='正在加载原文图片…';
+    try{
+     if(!imageRequests.has(id))imageRequests.set(id,call('frontend_document_image',{id}));
+     const image=await imageRequests.get(id);
+     if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(image.src))throw Error('插件未收到可展示的图片。');
+     const img=element('img');
+     img.alt=label+' '+(index+1);
+     img.onerror=()=>{
+      note.textContent='浏览器无法显示这张图片，请在原文中查看。';
+      figure.replaceChildren(note);
+     };
+     img.src=image.src;
+     figure.replaceChildren(img);
+    }catch(error){
+     imageRequests.delete(id);
+     note.textContent=error.message||'图片暂无法读取，请在原文中查看。';
+     retry.hidden=false;
+    }
+   };
+   retry.onclick=figure.loadDocumentImage;
+   figures.append(figure);
+   if(observer)observer.observe(figure);
+   else void figure.loadDocumentImage();
+  }
+  parent.append(figures);
+ }
+
+ function renderBlock(entry,parent){
+  const {block,depth}=entry;
+  const card=element('section',undefined,'document-function');
+  const heading=element('h'+(3+depth),block.title);
+  heading.tabIndex=-1;
+  targets.set(block.id,heading);
+  if(block.kind==='module'){
+   card.classList.add('document-module');
+   card.append(heading);
+   if(block.description.trim())card.append(element('p',block.description,'document-description'));
+   appendDocumentImages(card,block.imageIds,block.title,'效果图');
+   parent.append(card);
+   for(const child of entry.children)renderBlock(child,card);
+   return;
+  }
+  card.append(heading,element('strong','开发功能描述'),element('p',block.description,'document-description'));
+  appendDocumentImages(card,block.imageIds,block.title,'效果图');
+  const missing=new Set();
+  function details(key,title,items,describe){
+   const list=element('ul',undefined,'document-material');
+   for(const item of Array.isArray(items)?items:[]){
+    const text=describe(item);
+    if(text)list.append(element('li',text));
+   }
+   if(!list.childElementCount&&Array.isArray(block.notApplicable)&&block.notApplicable.includes(key))return;
+   card.append(element('strong',title));
+   if(list.childElementCount)card.append(list);
+   else{
+    card.append(element('p','待补充','document-pending'));
+    missing.add(title);
+   }
+  }
+  details('interfaces','消息接口',block.interfaces,item=>{
+   if(!item?.name&&!item?.request&&!item?.response)return '';
+   const name=item.name||'接口名称待补充';
+   if(!item.name)missing.add('消息接口名称');
+   if(!item.request)missing.add(name+'的请求');
+   if(!item.response)missing.add(name+'的返回');
+   return name+'\n请求：'+(item.request||'待补充')+'\n返回：'+(item.response||'待补充');
+  });
+  details('prefabs','预制体',block.prefabs,item=>[item?.name,item?.usage].filter(Boolean).join(' · '));
+  details('translations','多语言',block.translations,item=>item?.text?[item.key,item.locale,item.text].filter(Boolean).join(' · '):'');
+  details('configTables','配置表',block.configTables,item=>[item?.name,item?.fields,item?.usage].filter(Boolean).join(' · '));
+  for(const item of Array.isArray(block.pending)?block.pending:[]){
+   if(typeof item==='string'&&item.trim())missing.add(item.trim());
+  }
+  if(missing.size){
+   const list=element('ul',undefined,'document-pending');
+   for(const item of missing)list.append(element('li',item));
+   card.append(element('strong','待补充项'),list);
+  }
+  for(const snippet of Array.isArray(block.codeSnippets)?block.codeSnippets:[]){
+   if(typeof snippet?.code!=='string'||!snippet.code.trim())continue;
+   const figure=element('figure',undefined,'document-code');
+   const pre=element('pre');
+   pre.tabIndex=0;
+   pre.append(element('code',snippet.code));
+   figure.append(element('figcaption',[snippet.title||'代码片段',snippet.language].filter(Boolean).join(' · ')),pre);
+   card.append(figure);
+  }
+  parent.append(card);
+  for(const child of entry.children)renderBlock(child,card);
+ }
+ for(const entry of roots)renderBlock(entry,result);
+ appendDocumentImages(result,[...allowedImages].filter(id=>!assigned.has(id)),'原文图片','原文图片');
+ requirementResult=data;
+ $('document-empty').hidden=true;
+ $('document-output').hidden=false;
+ $('document-output').scrollTop=0;
+}
+function clearDocumentResult(){
+ requirementResult=null;
+ $('document-empty').hidden=false;
+
+ documentImageObserver?.disconnect();
+ documentImageObserver=null;
+ $('document-output').hidden=true;
+ $('document-toc').hidden=true;
+ $('document-result').replaceChildren();
+ $('document-toc-list').replaceChildren();
+}
+$('document-toc-toggle').onclick=()=>{
+ const button=$('document-toc-toggle');
+ const list=$('document-toc-list');
+ list.hidden=!list.hidden;
+ button.setAttribute('aria-expanded',String(!list.hidden));
+ button.setAttribute('aria-label',list.hidden?'展开目录':'收起目录');
+ button.textContent=list.hidden?'→':'←';
+ $('frontend-document').classList.toggle('toc-collapsed',list.hidden);
+};
+
+const frontendControls=document.querySelectorAll('#frontend-form button[type=submit]');
+function frontendState(message){
+ $('frontend-status').textContent=message;
+ for(const button of frontendControls)button.disabled=frontendBusy||frontendActive;
+ $('frontend-reset').disabled=frontendBusy;
+ $('frontend-project-bind').disabled=frontendBusy||frontendActive;
+ $('frontend-pause').disabled=frontendBusy||!frontendActive;
+}
+function frontendAppend(text,user=false,className){
+ const history=$('frontend-history');
+ const follow=user||history.scrollHeight-history.scrollTop-history.clientHeight<32;
+ const message=document.createElement('span');
+ if(user)message.className='chat-user';
+ if(className)message.className=className;
+ message.textContent=text;
+ $('frontend-chat').append(message);
+ if(follow)history.scrollTop=history.scrollHeight;
+ return message;
+}
+async function pollFrontend(){
+ frontendBusy=true;
+ try{
+  const data=await call('frontend_poll',{after:frontendCursor});
+  frontendStarted=!!data.threadId;
+  frontendActive=data.active;
+  if(!frontendStarted)frontendCursor=0;
+  let status=data.active?(documentTurn?'正在解读文档…':'AI 正在回复…'):'';
+  for(const event of data.events){
+   if(frontendStarted)frontendCursor=event.seq;
+   if(event.type==='delta'){
+    if(documentTurn){
+     if(!documentJson){
+      documentProgress=null;
+      frontendAppend('正在整理功能模块和待补充项。',false,'document-progress');
+     }
+     documentJson+=event.text;
+    }else if(featureTurn)featureJson+=event.text;
+    else frontendAppend(event.text);
+   }
+   if(event.type==='progress'){
+    if(documentTurn){
+     if(!documentProgress)documentProgress=frontendAppend('',false,'document-progress chat-progress');
+     const history=$('frontend-history');
+     const follow=history.scrollHeight-history.scrollTop-history.clientHeight<32;
+     documentProgress.append(event.text);
+     if(follow)history.scrollTop=history.scrollHeight;
+    }else frontendAppend(event.text);
+   }
+   if(featureTurn&&event.type==='state'){
+    if(event.text==='本轮completed'){
+     try{
+      const result=JSON.parse(featureJson);
+      if(result.updateRequirement){
+       if(!result.requirement)throw Error('缺少需求拆解');
+       renderDocumentResult(JSON.stringify(result.requirement),documentImageIds||new Set());
+      }
+      frontendAppend(result.reply||(result.updateRequirement?'需求拆解已更新。':'已完成。'));
+     }catch{frontendAppend('未收到有效的功能结果，请重试。');}
+    }else frontendAppend(event.text==='本轮interrupted'?'执行已暂停。':'执行未完成。');
+    featureTurn=false;
+   }
+   if(documentTurn&&event.type==='state'){
+    let message=event.text==='本轮interrupted'?'解读已暂停。':'解读未完成。';
+    if(event.text==='本轮completed'){
+     try{
+      renderDocumentResult(documentJson,documentImageIds);
+      message='解读完成，功能模块与详情已在左侧显示。';
+     }catch{
+      message='未收到有效的功能块结构，请重新解读。';
+     }
+    }
+    frontendAppend(message,false,'document-progress');
+    documentProgress=null;
+    documentTurn=false;
+   }
+   if(event.type==='error'||event.type==='request')status=event.text;
+   if(event.type==='state'&&event.text==='本轮failed')status='本轮回复失败，请重试。';
+  }
+  if(!frontendActive){documentTurn=false;featureTurn=false;}
+  $('frontend-status').textContent=status;
+ }catch(error){
+  $('frontend-status').textContent=error.message;
+ }finally{
+  frontendBusy=false;
+  frontendState($('frontend-status').textContent);
+  if(frontendActive)frontendPoll=setTimeout(pollFrontend,1000);
+ }
+}
+async function sendFrontendTask(text,label,area){
+ if(frontendBusy||frontendActive)return false;
+ frontendBusy=true;
+ frontendState('正在提交…');
+ try{
+  if(!frontendStarted){
+   await call('frontend_start');
+   frontendStarted=true;
+  }
+  await call('frontend_send',{text,...(area?{area,requirement:requirementResult}:{})});
+  featureTurn=!!area;
+  featureJson='';
+  frontendAppend(label,true);
+  void pollFrontend();
+  return true;
+ }catch(error){
+  frontendBusy=false;
+  frontendState(error.message);
+  return false;
+ }
+}
+$('frontend-form').onsubmit=async event=>{
+ event.preventDefault();
+ const field=$('frontend-message'),value=field.value.trim();
+ if(value&&await sendFrontendTask(value,value)&&field.value.trim()===value)field.value='';
+};
+const documentLinks=$('document-links');
+function labelDocumentLinks(){
+ [...documentLinks.children].forEach((row,index)=>{
+  const input=row.querySelector('input');
+  input.id=index===0?'document-link':'';
+  input.setAttribute('aria-label','文档链接 '+(index+1));
+  row.querySelector('button').setAttribute('aria-label','删除文档链接 '+(index+1));
+ });
+}
+$('document-add').onclick=()=>{
+ const row=documentLinks.firstElementChild.cloneNode(true);
+ const input=row.querySelector('input');
+ input.value='';
+ documentLinks.append(row);
+ labelDocumentLinks();
+ input.focus();
+};
+documentLinks.onclick=event=>{
+ const button=event.target.closest('button');
+ if(!button)return;
+ const row=button.parentElement;
+ if(documentLinks.childElementCount===1){
+  const input=row.querySelector('input');
+  input.value='';
+  input.focus();
+  return;
+ }
+ const next=row.nextElementSibling||row.previousElementSibling;
+ row.remove();
+ labelDocumentLinks();
+ next.querySelector('input').focus();
+};
+function requestDocumentAuthorization(links){
+ $('frontend-chat').querySelector('.frontend-authorization')?.remove();
+ const card=document.createElement('div');
+ card.className='analysis-action frontend-authorization';
+ const heading=document.createElement('strong');
+ heading.textContent='解读文档需要飞书授权';
+ const status=document.createElement('p');
+ status.setAttribute('role','status');
+ const retry=document.createElement('button');
+ retry.type='button';
+ retry.textContent='重新获取授权二维码';
+ retry.hidden=true;
+ const link=document.createElement('a');
+ link.textContent='打开飞书授权页';
+ link.hidden=true;
+ const qr=document.createElement('img');
+ qr.alt='飞书授权二维码';
+ qr.hidden=true;
+ card.append(heading,status,link,qr,retry);
+ $('frontend-chat').append(card);
+ const follow=()=>$('frontend-history').scrollTop=$('frontend-history').scrollHeight;
+ async function authorize(){
+  if(frontendBusy||frontendActive)return;
+  frontendBusy=true;
+  retry.hidden=link.hidden=qr.hidden=true;
+  status.textContent='正在获取飞书授权二维码…';
+  frontendState('');
+  follow();
+  try{
+   const data=await call('frontend_document_auth',{action:'begin'});
+   link.onclick=event=>{
+    event.preventDefault();
+    request('ui/open-link',{url:data.url}).catch(error=>{status.textContent=error.message;});
+   };
+   link.href=data.url;
+   if(data.qr)qr.src=data.qr;
+   qr.hidden=!data.qr;
+   link.hidden=false;
+   status.textContent=data.qr?'请扫码授权。完成后会自动继续解读。':'请打开授权页。完成后会自动继续解读。';
+   follow();
+   await call('frontend_document_auth',{action:'finish'},320000);
+   heading.textContent='飞书授权已完成';
+   status.textContent='';
+   link.hidden=qr.hidden=true;
+   await interpretFrontendDocuments(links,true);
+  }catch(error){
+   status.textContent=error.message;
+   link.hidden=qr.hidden=true;
+   retry.hidden=false;
+   frontendBusy=false;
+   frontendState('');
+  }
+ }
+ retry.onclick=authorize;
+ return authorize();
+}
+async function interpretFrontendDocuments(links,justAuthorized=false){
+ frontendBusy=true;
+ frontendState('正在读取飞书文档…');
+ frontendAppend('正在检查飞书授权并读取正文。',false,'document-progress');
+ try{
+  const result=await call('frontend_document',{links},160000);
+  if(result.authorizationRequired){
+   if(justAuthorized)throw Error('授权后仍无法读取文档，请检查飞书应用的文档只读权限及账号访问权限。');
+   frontendBusy=false;
+   return await requestDocumentAuthorization(links);
+  }
+  documentTurn=true;
+  clearDocumentResult();
+  documentJson='';
+  documentImageIds=new Set(result.imageIds);
+  documentProgress=null;
+  frontendAppend(`已读取 ${result.documentCount} 份文档，正在提炼功能规则和验收条件。`,false,'document-progress');
+ }catch(error){
+  frontendBusy=false;
+  frontendState(error.message);
+  return;
+ }
+ await pollFrontend();
+}
+function showFrontendProject(root){
+ const label=$('frontend-project-path');
+ label.textContent=root||'未绑定工程';
+ label.title=root||'';
+ $('frontend-project-bind').textContent=root?'更换工程':'绑定工程';
+}
+async function loadFrontendProject(){
+ try{showFrontendProject((await call('frontend_project')).root);}
+ catch(error){frontendState(error.message);}
+}
+$('frontend-project-bind').onclick=async()=>{
+ if(frontendBusy||frontendActive)return;
+ frontendBusy=true;
+ frontendState('请选择前端工程目录…');
+ try{
+  const project=await call('frontend_project',{choose:true},310000);
+  if(project.cancelled){frontendState('已取消选择。');return;}
+  showFrontendProject(project.root);
+  frontendStarted=false;
+  frontendCursor=0;
+  frontendState('工程已绑定，下一次任务将使用该工程。');
+ }catch(error){frontendState(error.message);}
+ finally{
+  frontendBusy=false;
+  frontendState($('frontend-status').textContent);
+ }
+};
+$('frontend-pause').onclick=async()=>{
+ clearTimeout(frontendPoll);
+ frontendBusy=true;
+ frontendState('正在请求暂停…');
+ try{await call('frontend_pause');}catch(error){frontendAppend('\n'+error.message+'\n');}
+ void pollFrontend();
+};
+$('frontend-reset').onclick=async()=>{
+ clearTimeout(frontendPoll);
+ frontendBusy=true;
+ frontendState('正在新建对话…');
+ try{
+  await call('frontend_stop');
+  frontendStarted=false;
+  frontendActive=false;
+  frontendCursor=0;
+  $('frontend-chat').replaceChildren();
+  documentTurn=false;
+  documentProgress=null;
+  clearDocumentResult();
+  frontendBusy=false;
+  frontendState('');
+ }catch(error){
+  frontendBusy=false;
+  frontendState(error.message);
+  if(frontendActive)frontendPoll=setTimeout(pollFrontend,1000);
+ }
+};
+let cursor=0,started=false,polling=false;const states={notStarted:'未采样',idle:'未采样',starting:'正在注册',watching:'正在监听',cancelling:'正在取消',completed:'已完成',expired:'已超时',cancelled:'已取消',failed:'采样失败',interrupted:'已中断'};function renderProfiler(d={status:'notStarted'}){$('profiler-status').textContent=(states[d.status]||d.status)+(d.error?'（'+d.error+'）':'');}function scrollHistory(){const history=$('analysis-history');history.scrollTop=history.scrollHeight;}
 function appendCapture(text){const log=$('capture-log');log.textContent=(log.textContent+text).slice(-75000);}
 function renderTrace(state={}){const labels={verified:'已注册',completed:'已命中',expired:'已超时',removed:'已撤销',failed:'失败'};$('trace-status').textContent=(state.registered>1?state.registered+' 个已注册':labels[state.status])||(state.attached?'已连接，待注册':'待注册');}
 function appendChat(text,kind='normal'){const span=document.createElement('span');if(kind==='progress')span.className='chat-progress';if(kind==='user')span.className='chat-user';const history=$('analysis-history');const follow=kind==='user'||history.scrollHeight-history.scrollTop-history.clientHeight<32;span.textContent=text;$('chat').append(span);if(follow)scrollHistory();}let commandVisible=false,dotCount=0,markerBuffer='',actionMode=false;setInterval(()=>{if(commandVisible){dotCount=(dotCount+1)%4;$('checking-dots').textContent='.'.repeat(dotCount);}},500);function commandStatus(show){commandVisible=show;$('checking').hidden=!show;}function progressText(text){appendChat(text,actionMode?'normal':'progress');if(actionMode){$('action-text').append(document.createTextNode(text));$('action-prompt').hidden=false;}}function renderProgress(text){markerBuffer+=text;const markers=['【需要操作】','【操作提示结束】','【操作已完成】'];while(markerBuffer){let at=-1,which='';for(const m of markers){const n=markerBuffer.indexOf(m);if(n>=0&&(at<0||n<at)){at=n;which=m;}}if(at>=0){if(at)progressText(markerBuffer.slice(0,at));actionMode=which==='【需要操作】';if(which==='【操作已完成】'){$('action-prompt').hidden=true;$('action-text').textContent='';}if(actionMode){$('action-text').textContent='';$('action-prompt').hidden=false;appendChat('\n需要操作：\n');}markerBuffer=markerBuffer.slice(at+which.length);continue;}let keep=0;for(const m of markers)for(let n=1;n<m.length;n++)if(markerBuffer.endsWith(m.slice(0,n)))keep=Math.max(keep,n);if(markerBuffer.length>keep)progressText(markerBuffer.slice(0,markerBuffer.length-keep));markerBuffer=markerBuffer.slice(markerBuffer.length-keep);break;}}let requestSignature='';function renderRequests(requests){
@@ -162,5 +1075,37 @@ function appendTraceTiming(timing,receivedUtc,receivedAt){
  const ms=value=>Number.isFinite(value)?value.toFixed(1)+' ms':'—';
  const rows=timing.hits.map((hit,index)=>'命中 '+(index+1)+'：'+hit.timestampUtc+' | 采集 '+ms(hit.captureMs)+' | 调试桥 '+ms(hit.bridgeEventMs)+' | 命中记录 → 查询 '+ms(Date.parse(timing.queryStartUtc)-Date.parse(hit.timestampUtc)));
  appendCapture(['\n[堆栈时序] 观察点 '+(timing.tracepointId||'—')+' | 请求 '+timing.requestId+' | '+timing.status,...rows,'发起查询 '+timing.queryStartUtc+' → CLI 返回 '+timing.cliReturnUtc+'（'+ms(timing.cliElapsedMs)+'）','结果入队 '+timing.queuedUtc+' → 前端收到 '+receivedUtc+'（'+ms(Date.parse(receivedUtc)-Date.parse(timing.queuedUtc))+'）','堆栈已加入采集日志 '+appendedUtc+'（收到后 '+ms(appendMs)+'）',''].join('\n'));
-}async function pollChat(){if(polling||!started)return;polling=true;try{const d=await call('analysis_poll',{after:cursor});const receivedUtc=new Date().toISOString(),receivedAt=performance.now();renderProfiler(d.profiler);renderTrace(d.trace);$('pause-chat').disabled=!d.active;$('start-analysis').hidden=!!d.threadId;renderRequests(d.requests||[]);for(const e of d.events){cursor=e.seq;if(e.type==='command_start'){commandStatus(true);continue;}if(e.type==='command_end'){commandStatus(false);continue;}commandStatus(false);if(e.type==='progress'){renderProgress(e.text);continue;}if(e.type==='activity'){appendCapture('\n'+e.text+'\n');if(e.timing&&(e.timing.hits.length||e.timing.status==='failed'))appendTraceTiming(e.timing,receivedUtc,receivedAt);continue;}if(markerBuffer){appendChat(markerBuffer,actionMode?'normal':'progress');markerBuffer='';}appendChat(e.type==='delta'?e.text:`\n${e.text}\n`,e.type==='activity'?'progress':'normal');}if(!d.threadId){started=false;cursor=0;renderProfiler();}}catch(e){appendChat(`\n${e.message}\n`);}finally{polling=false;if(started)setTimeout(pollChat,1000);}}$('start-analysis').onclick=async()=>{if(started){appendChat('\n当前会话已创建，已配置堆栈 CLI。\n');return;}try{await call('analysis_start');started=true;pollChat();appendChat('\n分析会话已创建，已配置工程堆栈 CLI。\n');}catch(e){appendChat(`\n启动失败：${e.message}\n`);}};$('pause-chat').onclick=async()=>{try{const d=await call('analysis_pause');appendChat(`\n${d.message}\n`);}catch(e){appendChat(`\n暂停失败：${e.message}\n`);}};$('new-chat').onclick=async()=>{try{await call('analysis_stop');started=false;cursor=0;markerBuffer='';actionMode=false;commandStatus(false);$('action-prompt').hidden=true;$('action-text').textContent='';$('chat').textContent='';$('capture-log').textContent='';renderRequests([]);renderProfiler();renderTrace();$('start-analysis').hidden=false;$('pause-chat').disabled=true;}catch(e){appendChat(`\n停止失败：${e.message}\n`);}};$('chat-form').onsubmit=async e=>{e.preventDefault();const text=$('message').value.trim();if(!text)return;try{if(!started){await call('analysis_start');started=true;}appendChat(text,'user');await call('analysis_send',{text});$('message').value='';}catch(err){appendChat(`\n发送失败：${err.message}\n`);}finally{if(started)pollChat();}};async function loadProject(root){try{const d=await call('analysis_project',root?{root}:{});if(!d){$('project-path').textContent='未绑定';$('project-status').textContent='请先绑定工程目录。';return;}$('project-root').value=d.root;$('project-path').textContent=d.root;const missing=[!d.trace&&'堆栈 CLI',!d.profiler&&'Profiler CLI',!d.bridge&&'Editor 采样桥'].filter(Boolean);$('project-status').textContent=missing.length?'未找到 '+missing.join('、'):'';}catch(e){$('project-status').textContent=e.message;}}$('save-path').onclick=()=>loadProject($('project-root').value);$('bind').onclick=async()=>{$('bind').disabled=true;$('project-status').textContent='请选择工程目录…';try{const d=await call('analysis_choose_project',{},310000);if(d.cancelled){$('project-status').textContent='已取消选择，工程绑定未改变。';}else{await loadProject();}}catch(e){$('project-status').textContent=e.message;}finally{$('bind').disabled=false;}};async function check(){$('check').disabled=true;$('install').hidden=true;$('status').textContent='正在检查更新…';try{const d=await call('plugin_check_updates');$('status').textContent=d.available?`发现新版本 ${d.latest}`:`插件源版本 ${d.latest}，当前无需更新。`;$('install').hidden=!d.available;}catch(e){$('status').textContent=`检查更新失败：${e.message}`;}finally{$('check').disabled=false;}}$('check').onclick=check;$('restart').onclick=async()=>{$('restart').disabled=true;try{const d=await call('plugin_restart');$('status').textContent=d.message;}catch(e){$('status').textContent=`重启失败：${e.message}`;$('restart').disabled=false;}};$('install').onclick=async()=>{$('install').disabled=true;$('check').disabled=true;$('status').textContent='正在安装更新…';try{const d=await call('plugin_install_update');$('status').textContent=d.message;$('install').hidden=true;}catch(e){$('status').textContent=`更新失败：${e.message}`;}finally{$('install').disabled=false;$('check').disabled=false;}};if(window.parent===window){$('status').textContent='未连接插件宿主';return;}request('ui/initialize',{appInfo:{name:'SelfAgent 插件',version:'1.0.24'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async()=>{window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');const d=await call('plugin_info');$('version').textContent='v'+d.version;await check();}).catch(e=>{$('status').textContent=`插件连接失败：${e.message}`;});})();
+}async function pollChat(){if(polling||!started)return;polling=true;try{const d=await call('analysis_poll',{after:cursor});const receivedUtc=new Date().toISOString(),receivedAt=performance.now();renderProfiler(d.profiler);renderTrace(d.trace);$('pause-chat').disabled=!d.active;$('start-analysis').hidden=!!d.threadId;renderRequests(d.requests||[]);for(const e of d.events){cursor=e.seq;if(e.type==='command_start'){commandStatus(true);continue;}if(e.type==='command_end'){commandStatus(false);continue;}commandStatus(false);if(e.type==='progress'){renderProgress(e.text);continue;}if(e.type==='activity'){appendCapture('\n'+e.text+'\n');if(e.timing&&(e.timing.hits.length||e.timing.status==='failed'))appendTraceTiming(e.timing,receivedUtc,receivedAt);continue;}if(markerBuffer){appendChat(markerBuffer,actionMode?'normal':'progress');markerBuffer='';}appendChat(e.type==='delta'?e.text:`\n${e.text}\n`,e.type==='activity'?'progress':'normal');}if(!d.threadId){started=false;cursor=0;renderProfiler();}}catch(e){appendChat(`\n${e.message}\n`);}finally{polling=false;if(started)setTimeout(pollChat,1000);}}$('start-analysis').onclick=async()=>{if(started){appendChat('\n当前会话已创建，已配置堆栈 CLI。\n');return;}try{await call('analysis_start');started=true;pollChat();appendChat('\n分析会话已创建，已配置工程堆栈 CLI。\n');}catch(e){appendChat(`\n启动失败：${e.message}\n`);}};$('pause-chat').onclick=async()=>{try{const d=await call('analysis_pause');appendChat(`\n${d.message}\n`);}catch(e){appendChat(`\n暂停失败：${e.message}\n`);}};$('new-chat').onclick=async()=>{try{await call('analysis_stop');started=false;cursor=0;markerBuffer='';actionMode=false;commandStatus(false);$('action-prompt').hidden=true;$('action-text').textContent='';$('chat').textContent='';$('capture-log').textContent='';renderRequests([]);renderProfiler();renderTrace();$('start-analysis').hidden=false;$('pause-chat').disabled=true;}catch(e){appendChat(`\n停止失败：${e.message}\n`);}};$('chat-form').onsubmit=async e=>{e.preventDefault();const text=$('message').value.trim();if(!text)return;try{if(!started){await call('analysis_start');started=true;}appendChat(text,'user');await call('analysis_send',{text});$('message').value='';}catch(err){appendChat(`\n发送失败：${err.message}\n`);}finally{if(started)pollChat();}};async function loadProject(root){try{const d=await call('analysis_project',root?{root}:{});if(!d){$('project-path').textContent='未绑定';$('project-status').textContent='请先绑定工程目录。';return;}$('project-root').value=d.root;$('project-path').textContent=d.root;const missing=[!d.trace&&'堆栈 CLI',!d.profiler&&'Profiler CLI',!d.bridge&&'Editor 采样桥'].filter(Boolean);$('project-status').textContent=missing.length?'未找到 '+missing.join('、'):'';}catch(e){$('project-status').textContent=e.message;}}$('save-path').onclick=()=>loadProject($('project-root').value);$('bind').onclick=async()=>{$('bind').disabled=true;$('project-status').textContent='请选择工程目录…';try{const d=await call('analysis_choose_project',{},310000);if(d.cancelled){$('project-status').textContent='已取消选择，工程绑定未改变。';}else{await loadProject();}}catch(e){$('project-status').textContent=e.message;}finally{$('bind').disabled=false;}};async function check(){$('check').disabled=true;$('install').hidden=true;$('status').textContent='正在检查更新…';try{const d=await call('plugin_check_updates');$('status').textContent=d.available?`发现新版本 ${d.latest}`:`插件源版本 ${d.latest}，当前无需更新。`;$('install').hidden=!d.available;}catch(e){$('status').textContent=`检查更新失败：${e.message}`;}finally{$('check').disabled=false;}}$('check').onclick=check;
+async function restartCodex(installedVersion){
+  $('restart').disabled=true;
+  try{
+    const d=await call('plugin_restart');
+    $('status').textContent=installedVersion?`已安装 v${installedVersion}，${d.message}重新打开后将加载新版。`:d.message;
+  }catch(e){
+    $('status').textContent=installedVersion?`已安装 v${installedVersion}，自动重启失败：${e.message}。请重试或手动重启 Codex。`:`重启失败：${e.message}`;
+    $('restart').disabled=false;
+  }
+}
+let installedVersion;
+$('restart').onclick=()=>restartCodex(installedVersion);
+$('install').onclick=async()=>{
+  $('install').disabled=true;
+  $('check').disabled=true;
+  $('restart').disabled=true;
+  $('status').textContent='正在安装更新，完成后将重启 Codex…';
+  try{
+    const d=await call('plugin_install_update',{},130000);
+    installedVersion=d.version;
+  }catch(e){
+    $('status').textContent=`更新失败：${e.message}`;
+    $('install').disabled=false;
+    $('check').disabled=false;
+    $('restart').disabled=false;
+    return;
+  }
+  $('install').hidden=true;
+  $('status').textContent=`已安装 v${installedVersion}，正在准备重启 Codex…`;
+  await restartCodex(installedVersion);
+};
+if(window.parent===window){$('status').textContent='未连接插件宿主';return;}request('ui/initialize',{appInfo:{name:'SelfAgent 插件',version:'1.0.56'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async()=>{window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');const d=await call('plugin_info');$('version').textContent='v'+d.version;await check();}).catch(e=>{$('status').textContent=`插件连接失败：${e.message}`;});})();
 </script></body></html>

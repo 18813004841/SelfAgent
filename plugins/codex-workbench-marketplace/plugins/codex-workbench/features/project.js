@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const configDir = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'SelfAgent', 'codex-plugin') : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'selfagent', 'codex-plugin');
-const configFile = path.join(configDir, 'analysis.json');
+const configPath = scope => path.join(configDir, scope === 'frontend' ? 'frontend-project.json' : 'analysis.json');
 function inspect(input) {
  if (typeof input !== 'string' || !path.isAbsolute(input)) throw Error('请输入工程绝对路径');
  let root; try { root = fs.realpathSync(input); if (!fs.statSync(root).isDirectory()) throw Error(); } catch { throw Error('工程目录不存在或无法访问'); }
@@ -14,6 +14,6 @@ function inspect(input) {
  const editorInstance = has(path.join(game, 'Library', 'EditorInstance.json'));
  return {root, trace, profiler, bridge, editorInstance, recording:'unknown'};
 }
-function save(root) { const result=inspect(root); fs.mkdirSync(configDir,{recursive:true}); const tmp=configFile+'.'+process.pid+'.tmp'; try { fs.writeFileSync(tmp,JSON.stringify({root:result.root}),{mode:0o600}); fs.renameSync(tmp,configFile); } finally { try { fs.unlinkSync(tmp); } catch(e) { if(e.code!=='ENOENT') throw e; } } return result; }
-function load() { let data; try {data=JSON.parse(fs.readFileSync(configFile,'utf8'));} catch(e) {if(e.code==='ENOENT')return null; throw Error('无法读取工程绑定配置');} return inspect(data.root); }
-module.exports={inspect,save,load};
+function save(root,scope) { const configFile=configPath(scope); const result=inspect(root); fs.mkdirSync(configDir,{recursive:true}); const tmp=configFile+'.'+process.pid+'.tmp'; try { fs.writeFileSync(tmp,JSON.stringify({root:result.root}),{mode:0o600}); fs.renameSync(tmp,configFile); } finally { try { fs.unlinkSync(tmp); } catch(e) { if(e.code!=='ENOENT') throw e; } } return result; }
+function load(scope) { const configFile=configPath(scope); let data; try {data=JSON.parse(fs.readFileSync(configFile,'utf8'));} catch(e) {if(e.code==='ENOENT')return null; throw Error('无法读取工程绑定配置');} return inspect(data.root); }
+module.exports={inspect,save,load,configDir};
