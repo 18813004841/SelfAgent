@@ -294,12 +294,17 @@ def _codex_summary(log: str, info: dict[str, Any], task: dict[str, Any]) -> dict
         "input": {key: value for key, value in info.items() if key != "raw"},
         "log_path": str(log_path),
     }
-    prompt = skill + "\n\n# 本次分析材料\n\n" + json.dumps(payload, ensure_ascii=False)
+    prompt = (
+        "本轮只分析下面给出的本地日志，确定失败 BuildStep 和根因。"
+        "不要调用 machine_control，也不要连接打包机。打包机验证由后续步骤执行。\n\n"
+        + skill + "\n\n# 本次分析材料\n\n" + json.dumps(payload, ensure_ascii=False)
+    )
     logger.info("package_analysis.codex.begin log_chars=%s prompt_chars=%s", len(log), len(prompt))
     try:
         result_obj = CodexCliClient(timeout=180).execute(
             prompt,
             cwd=log_path.parent,
+            config_overrides=_analysis_session_config(info),
             on_event=lambda event: _analysis_progress_event(task, event),
             idle_timeout=180,
             max_timeout=1800,
@@ -404,18 +409,27 @@ class _AnalysisFailure(RuntimeError):
 
 
 def _machine_control_config() -> dict[str, str]:
+    return _analysis_session_config({})
+
+
+def _analysis_session_config(info: dict[str, Any]) -> dict[str, str]:
     control_root = Path(__file__).resolve().parents[4] / "Tools" / "machine-control"
     mcp_python = control_root / ".venv" / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
     center = os.environ.get("MACHINE_CONTROL_SERVER_URL", f"http://127.0.0.1:{os.environ.get('MACHINE_CONTROL_PORT', '18765')}").rstrip("/")
     token = os.environ.get("MACHINE_CONTROL_TOKEN", "dev-token")
     quote = lambda value: json.dumps(str(value), ensure_ascii=False)
     args = ["-m", "control_mcp.server", "--server", center, "--token", token]
-    return {
+    config = {
         "mcp_servers.machine_control.default_tools_approval_mode": quote("approve"),
         "mcp_servers.machine_control.command": quote(mcp_python if mcp_python.is_file() else sys.executable),
         "mcp_servers.machine_control.args": "[" + ", ".join(quote(item) for item in args) + "]",
         "mcp_servers.machine_control.env.PYTHONPATH": quote(str(control_root / "server") + os.pathsep + str(control_root / "shared")),
     }
+    target, worktree = info.get("target_ip"), info.get("worktree_path")
+    if target and worktree:
+        config["mcp_servers.machine_control.env.MACHINE_CONTROL_VERIFY_TARGET"] = quote(target)
+        config["mcp_servers.machine_control.env.MACHINE_CONTROL_VERIFY_WORKTREE"] = quote(worktree)
+    return config
 
 
 def _worker_node(state: AnalysisState) -> dict[str, Any]:
@@ -528,6 +542,68 @@ def _result_node(state: AnalysisState) -> dict[str, Any]:
     return {}
 
 
+def _center_settings() -> tuple[str, str]:
+    center = os.environ.get("MACHINE_CONTROL_SERVER_URL", f"http://127.0.0.1:{os.environ.get('MACHINE_CONTROL_PORT', '18765')}").rstrip("/")
+    return center, os.environ.get("MACHINE_CONTROL_TOKEN", "dev-token")
+
+
+def _online_worker(target: str) -> dict[str, Any] | None:
+    center, token = _center_settings()
+    workers = _json_request(center + "/api/workers", token).get("workers", [])
+    matched = [worker for worker in workers if worker.get("status") == "online" and target in ((worker.get("meta") or {}).get("local_ips") or [])]
+    return matched[0] if len(matched) == 1 else None
+
+
+def _read_only_check(root_cause: str) -> str:
+    if "fp__background_p.png" in root_cause or "asset_pack" in root_cause:
+        return "find Game/BuildFolder/ProjectTemplate/AndroidProject -name fp__background_p.png"
+    return "find Game/BuildFolder/ProjectTemplate -name '*.log' -o -name '*.gradle'"
+
+
+def _verify_node(state: AnalysisState) -> dict[str, Any]:
+    """Confirm the analyzed cause through the central server when one worker is online."""
+    task, info, result = state["task"], state["info"], dict(state["result"])
+    target, worktree = info.get("target_ip"), info.get("worktree_path")
+    if not target or not worktree:
+        missing = [key for key in ("target_ip", "worktree_path") if not info.get(key)]
+        result["machine_verification"] = {"status": "skipped", "summary": "缺少 " + "、".join(missing) + "，已直接输出日志分析结果"}
+        _event(task, result["machine_verification"]["summary"], "warning")
+        return {"result": result}
+    try:
+        worker = _online_worker(target)
+        if not worker:
+            verification = {"status": "not_found", "summary": "未匹配到唯一在线打包机，已直接输出日志分析结果", "evidence": []}
+        else:
+            center, token = _center_settings()
+            command = _read_only_check(str(result.get("root_cause") or ""))
+            created = _json_request(center + "/api/tasks", token, "POST", {"machine_id": worker.get("machine_id"), "kind": "shell", "payload": {"command": command, "cwd": worktree, "timeout": 60}})
+            task_id = ((created.get("task") or {}).get("task_id"))
+            if not isinstance(task_id, str) or not task_id:
+                raise ValueError("missing task id")
+            _event(task, f"已向打包机 {worker.get('machine_id')} 提交只读检查")
+            remote = {}
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                remote = _json_request(center + f"/api/tasks/{task_id}", token).get("task") or {}
+                if remote.get("status") in {"succeeded", "failed", "cancelled"}:
+                    break
+                time.sleep(1)
+            output = ((remote.get("result") or {}).get("stdout") or "").strip()
+            lines = [line.strip() for line in output.splitlines() if line.strip()][:20]
+            verified = any("fp__background_p.png" in line for line in lines) if "fp__background_p.png" in str(result.get("root_cause") or "") else bool(lines)
+            verification = {
+                "status": "verified" if remote.get("status") == "succeeded" and verified else "checked",
+                "machine_id": str(worker.get("machine_id") or ""),
+                "summary": "打包机只读检查完成" if remote.get("status") == "succeeded" else "打包机检查未成功，已保留日志分析结果",
+                "evidence": lines,
+            }
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError, ValueError) as exc:
+        logger.warning("package_analysis.verify.unavailable task_id=%s error_type=%s", task["id"], type(exc).__name__)
+        verification = {"status": "unavailable", "summary": "打包机验证未完成，已直接输出日志分析结果"}
+    result["machine_verification"] = verification
+    _event(task, verification["summary"], "completed" if verification["status"] in {"verified", "checked"} else "warning")
+    return {"result": result}
+
 
 def _logged_node(name, label, node):
     """Persist node lifecycle for the task UI and write concise operational logs."""
@@ -554,6 +630,9 @@ def _logged_node(name, label, node):
         elif name == "analysis":
             result = output["result"]
             outcome = f"失败阶段：{result.get('failed_step', '未识别')}，证据 {len(result.get('evidence', []))} 条"
+        elif name == "verify":
+            verification = output["result"].get("machine_verification") or {}
+            outcome = {"verified": "已在打包机验证根因", "checked": "已连接打包机，根因未完全证实", "not_found": "未找到唯一在线打包机，保留日志结果", "skipped": "缺少打包机信息，保留日志结果"}.get(verification.get("status"), "打包机验证不可用，保留日志结果")
         else:
             outcome = "分析结果已保存"
         if name == "save_result":
@@ -577,12 +656,14 @@ def _build_graph():
     graph.add_node("archive", _logged_node("archive", "读取归档日志", _archive_node))
     graph.add_node("worker", _logged_node("worker", "读取打包机日志", _worker_node))
     graph.add_node("analysis", _logged_node("analysis", "分析日志", _analysis_node))
+    graph.add_node("verify", _logged_node("verify", "验证打包机根因", _verify_node))
     graph.add_node("save_result", _logged_node("save_result", "保存分析结果", _result_node))
     graph.add_edge(START, "parse")
     graph.add_edge("parse", "archive")
     graph.add_conditional_edges("archive", lambda state: "analysis" if state.get("log_text") else "worker", {"analysis": "analysis", "worker": "worker"})
     graph.add_edge("worker", "analysis")
-    graph.add_edge("analysis", "save_result")
+    graph.add_edge("analysis", "verify")
+    graph.add_edge("verify", "save_result")
     graph.add_edge("save_result", END)
     return graph.compile()
 

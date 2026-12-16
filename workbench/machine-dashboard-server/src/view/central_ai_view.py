@@ -189,7 +189,11 @@ def handle(ctx):
             result = CodexCliClient(model=model, timeout=900).execute(
                 prompt, cwd=control_root, images=images, session_id=str(ctx.body.get("session_id") or "") or None,
                 config_overrides=config, ignore_user_config=False,
-                on_event=on_event if streaming else None, cancel=lambda: disconnected)
+                on_event=on_event if streaming else None, cancel=lambda: disconnected,
+                # Network retry output is intentionally not treated as useful
+                # progress by the CLI client. Stop a stalled assistant turn
+                # after three minutes without a substantive Codex event.
+                idle_timeout=180)
             break
         except CodexCliError as exc:
             last_error = exc

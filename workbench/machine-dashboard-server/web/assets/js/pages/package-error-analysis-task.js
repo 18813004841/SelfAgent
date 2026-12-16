@@ -1,8 +1,8 @@
 import { imageComposer } from "../shared/codex-images.js";
 import { createPageScope } from "../shared/page-scope.js";
 
-const STAGES = ["parse", "archive", "worker", "analysis", "save_result"];
-const LABELS = { parse: "解析输入和补全参数", archive: "读取归档日志", worker: "读取打包机日志", analysis: "分析日志", save_result: "保存分析结果" };
+const STAGES = ["parse", "archive", "worker", "analysis", "verify", "save_result"];
+const LABELS = { parse: "解析输入和补全参数", archive: "读取归档日志", worker: "读取打包机日志", analysis: "分析日志", verify: "验证打包机根因", save_result: "保存分析结果" };
 let scope;
 
 // Older tasks have only the original human-readable lifecycle events.
@@ -24,6 +24,7 @@ export function progressForTask(task) {
   if (stages.worker === "pending" && text.includes("使用网盘归档日志")) stages.worker = "skipped";
   if (stages.worker === "pending" && text.includes("使用在线 Worker 日志")) stages.worker = "done";
   if (task?.status === "completed") for (const name of STAGES) if (stages[name] === "pending") stages[name] = name === "worker" && stages.worker === "skipped" ? "skipped" : "done";
+  if (task?.status === "completed" && stages.verify === "done" && !(task?.events || []).some(event => event.data?.node === "verify" || String(event.message || "").startsWith("验证打包机根因："))) stages.verify = "skipped";
   if (task?.status === "failed") {
     const active = STAGES.find(name => stages[name] === "active");
     if (active) stages[active] = "failed";
@@ -65,6 +66,10 @@ export async function mount() {
     q("#analysis-failure-reason").textContent = result.failure_reason || "未确认";
     q("#analysis-failed-step").textContent = result.failed_step;
     q("#analysis-repair-suggestion").textContent = result.repair_suggestion || "请根据该失败阶段检查对应构建模块。";
+    const verification = result.machine_verification;
+    const verificationRow = q("#analysis-verification-row");
+    verificationRow.hidden = !verification?.summary;
+    if (!verificationRow.hidden) q("#analysis-machine-verification").textContent = verification.summary;
     disclosure.hidden = evidence.length === 0;
   };
   let polling = false, busy = false;
@@ -86,7 +91,8 @@ export async function mount() {
       "archive-analysis": archiveUsed,
       "archive-worker": workerUsed,
       "worker-analysis": worker === "done",
-      "analysis-save": progress.stages.analysis === "done",
+      "analysis-verify": progress.stages.analysis === "done",
+      "verify-save": progress.stages.verify === "done" || progress.stages.verify === "skipped",
     };
     document.querySelectorAll(".flow-links [data-edge]").forEach(edge => {
       edge.classList.toggle("taken", Boolean(edgeStates[edge.dataset.edge]));

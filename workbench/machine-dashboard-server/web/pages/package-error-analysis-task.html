@@ -26,6 +26,7 @@
         </div>
         <dl class="analysis-result-facts">
           <div><dt>修复建议</dt><dd id="analysis-repair-suggestion"></dd></div>
+          <div id="analysis-verification-row" hidden><dt>打包机验证</dt><dd id="analysis-machine-verification"></dd></div>
         </dl>
       </section>
       <section id="analysis-chat" class="analysis-chat" aria-label="继续分析">
@@ -44,21 +45,23 @@
         <summary class="analysis-flow-toggle" aria-label="折叠分析流程"></summary>
         <div class="progress-title"><span class="analysis-flow-heading">分析流程</span><span id="progress-percent">0%</span></div>
       <div class="analysis-flow" tabindex="0" role="region" aria-label="打包报错分析流程图">
-        <svg class="flow-links" viewBox="0 0 600 540" preserveAspectRatio="none" aria-hidden="true">
+        <svg class="flow-links" viewBox="0 0 600 640" preserveAspectRatio="none" aria-hidden="true">
           <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
           <path data-edge="parse-archive" d="M300 65 V105" />
-          <path data-edge="archive-analysis" d="M260 165 V310 H200 V335" />
+          <path data-edge="archive-analysis" d="M260 165 V270 H200 V295" />
           <path data-edge="archive-worker" d="M340 165 V190 H450 V215" />
-          <path data-edge="worker-analysis" d="M410 275 V310 H200 V335" />
-          <path data-edge="worker-failure" class="failure-link" d="M450 275 V335" />
-          <path data-edge="analysis-save" d="M200 395 V445" />
+          <path data-edge="worker-analysis" d="M410 275 V290 H200 V295" />
+          <path data-edge="worker-failure" class="failure-link" d="M450 275 V395" />
+          <path data-edge="analysis-verify" d="M200 355 V415" />
+          <path data-edge="verify-save" d="M200 475 V525" />
           <text x="161" y="220">归档可用</text><text x="347" y="187">不可用时回退</text>
-          <text x="300" y="302">读取成功</text><text x="463" y="315">读取失败</text>
+          <text x="300" y="285">读取成功</text><text x="463" y="345">读取失败</text>
         </svg>
         <div class="progress-node flow-node flow-parse" data-step="parse"><div><strong>解析输入和补全参数</strong><small>可选读取 Jenkins 参数</small><span class="flow-status">等待</span></div></div>
         <div class="progress-node flow-node flow-archive" data-step="archive"><div><strong>读取归档日志</strong><small>优先读取已挂载的网盘</small><span class="flow-status">等待</span></div></div>
         <div class="progress-node flow-node flow-worker" data-step="worker"><div><strong>读取打包机日志</strong><small>通过 Worker 获取</small><span class="flow-status">等待</span></div></div>
         <div class="progress-node flow-node flow-analysis" data-step="analysis"><div><strong>分析日志</strong><small>提取证据，可选模型建议</small><span class="flow-status">等待</span></div></div>
+        <div class="progress-node flow-node flow-verify" data-step="verify"><div><strong>验证打包机根因</strong><small>找到唯一在线机器后检查</small><span class="flow-status">等待</span></div></div>
         <div class="progress-node flow-node flow-save" data-step="save_result"><div><strong>保存分析结果</strong><small>保存结果与任务状态</small><span class="flow-status">等待</span></div></div>
         <div class="flow-node flow-failure" id="flow-failure"><div><strong>记录任务失败</strong><small>图外异常处理（任一步）</small><span class="flow-status">等待</span></div></div>
       </div>

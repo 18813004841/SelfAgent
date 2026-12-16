@@ -70,6 +70,7 @@ class ImageTests(unittest.TestCase):
             for endpoint in ("chat", "chat-stream"):
                 self.dispatch("/api/central-ai/" + endpoint, images=urls)
                 self.assertEqual(execute.call_args.kwargs["images"], expected)
+                self.assertEqual(execute.call_args.kwargs["idle_timeout"], 180)
             self.dispatch("/api/package-error-analysis/chat", images=urls, task_id="t")
             self.assertEqual(execute.call_args.kwargs["images"], expected)
             self.assertEqual(execute.call_args.kwargs["session_id"], "abc")

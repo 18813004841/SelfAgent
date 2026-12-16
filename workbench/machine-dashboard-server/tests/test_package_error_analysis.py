@@ -99,8 +99,14 @@ class AnalysisGraphTests(unittest.TestCase):
         calls = []
         def request(url, *args, **kwargs):
             calls.append(url)
-            return responses[len(calls) - 1]
+            if responses and len(calls) <= len(responses):
+                return responses[len(calls) - 1]
+            if str(url).endswith('/api/workers'):
+                return {"workers": []}
+            return {"task": {"status": "failed", "result": {}}}
+        prompts = []
         def execute(prompt, *args, **kwargs):
+            prompts.append(prompt)
             if "# 本次分析材料" in prompt:
                 return SimpleNamespace(text='{"failed_step":"CompileBuildStep","root_cause":"error CS1234: test","evidence":["error CS1234: test"],"suggestion":"修复该编译错误后重新打包"}')
             return SimpleNamespace(text='{"ok": true, "task_id": "task_test"}')
@@ -111,6 +117,7 @@ class AnalysisGraphTests(unittest.TestCase):
              patch("integrations.codex_cli.CodexCliClient.execute", side_effect=execute), \
              patch.dict(os.environ, {"MACHINE_CONTROL_CENTER": "http://center"}):
             pipeline._run("test", "bundle: 1.2 target_ip: 10.0.0.1 worktree_path: /project")
+        task["_prompts"] = prompts
         return task, calls
 
     def test_archive_skips_worker(self):
@@ -122,9 +129,11 @@ class AnalysisGraphTests(unittest.TestCase):
         self.assertEqual(task["result"]["failed_step"], "CompileBuildStep")
         self.assertEqual(task["result"]["root_cause"], "error CS1234: test")
         self.assertEqual(task["result"]["evidence"], ["error CS1234: test"])
-        self.assertEqual(calls, [])
+        self.assertTrue(calls) and all(str(url).endswith("/api/workers") for url in calls)
+        self.assertEqual(task["result"]["machine_verification"]["status"], "not_found")
+        self.assertTrue(any("machine_control" in prompt for prompt in task["_prompts"]))
         messages = [event["message"] for event in task["events"]]
-        for label in ("解析输入和补全参数", "读取归档日志", "分析日志", "保存分析结果"):
+        for label in ("解析输入和补全参数", "读取归档日志", "分析日志", "验证打包机根因", "保存分析结果"):
             self.assertTrue(any(message.startswith(label + "：开始") for message in messages))
             self.assertTrue(any(message.startswith(label + "：结束") for message in messages))
         self.assertTrue(any("读取打包机日志：已跳过" in message for message in messages))
@@ -142,8 +151,45 @@ class AnalysisGraphTests(unittest.TestCase):
                 with self.subTest(path=path):
                     task, calls = self.run_task(path, responses)
                     self.assertEqual(task["status"], "completed")
-                    self.assertEqual(len(calls), 2)
+                    self.assertGreaterEqual(len(calls), 2)
                     self.assertTrue(any("使用在线 Worker" in event["message"] for event in task["events"]))
+
+
+    def test_verification_updates_result_when_worker_is_found(self):
+        responses = [
+            {"workers": [{"machine_id": "builder", "status": "online", "meta": {"local_ips": ["10.0.0.1"]}}]},
+            {"task": {"task_id": "task_check"}},
+            {"task": {"status": "succeeded", "result": {"stdout": "Game/BuildFolder/ProjectTemplate/AndroidProject/fp__background_p.png\n"}}},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "build.log"
+            path.write_text("error CS1234: test", encoding="utf-8")
+            task = {"id": "test", "status": "queued", "events": [], "result": {}}
+            with patch.object(pipeline, "_load", return_value=task), patch.object(pipeline, "_save"), \
+                 patch.object(pipeline, "resolve_jenkins", return_value={}), \
+                 patch.object(pipeline, "_find_mounted_log", return_value=(path, "mounted:test")), \
+                 patch.object(pipeline, "_json_request", side_effect=responses), \
+                 patch("integrations.codex_cli.CodexCliClient.execute", return_value=SimpleNamespace(text='{"failed_step":"CompileBuildStep","root_cause":"fp__background_p.png duplicated","evidence":["fp__background_p.png"],"suggestion":"修复"}', events=[{"type":"thread.started","thread_id":"session-1"}])):
+                pipeline._run("test", "bundle: 1.2 target_ip: 10.0.0.1 worktree_path: /project")
+        self.assertEqual(task["status"], "completed")
+        self.assertEqual(task["result"]["machine_verification"]["status"], "verified")
+        self.assertEqual(task["result"]["machine_verification"]["machine_id"], "builder")
+
+    def test_verification_failure_keeps_log_result(self):
+        from urllib.error import URLError
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "build.log"
+            path.write_text("error CS1234: test", encoding="utf-8")
+            task = {"id": "test", "status": "queued", "events": [], "result": {}}
+            with patch.object(pipeline, "_load", return_value=task), patch.object(pipeline, "_save"), \
+                 patch.object(pipeline, "resolve_jenkins", return_value={}), \
+                 patch.object(pipeline, "_find_mounted_log", return_value=(path, "mounted:test")), \
+                 patch.object(pipeline, "_json_request", side_effect=URLError("offline")), \
+                 patch("integrations.codex_cli.CodexCliClient.execute", return_value=SimpleNamespace(text='{"failed_step":"CompileBuildStep","root_cause":"error CS1234: test","evidence":["error CS1234: test"],"suggestion":"修复"}', events=[])):
+                pipeline._run("test", "bundle: 1.2 target_ip: 10.0.0.1 worktree_path: /project")
+        self.assertEqual(task["status"], "completed")
+        self.assertEqual(task["result"]["failed_step"], "CompileBuildStep")
+        self.assertEqual(task["result"]["machine_verification"]["status"], "unavailable")
 
     def test_no_log_fails_task(self):
         task, _ = self.run_task(None, [{"workers": []}])

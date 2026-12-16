@@ -123,6 +123,7 @@ except Exception:
 
 - 机器管理助手每次启动 Codex CLI 时，仅对 machine_control MCP 服务配置工具自动批准；其他工具沿用原有审批设置。
 - 打包分析使用仅暴露预绑定日志读取工具的 machine_control MCP 会话，由 Codex 提交任务；工作台校验任务目标后从中央服务器读取原始日志，失败不静默切换其他执行方式。
+- 打包分析完成日志根因提取后，自动尝试匹配目标打包机并执行只读验证。未匹配到唯一在线打包机或验证不可用时保留日志分析结果并正常完成任务。
 - 机器管理助手在浏览器会话中保存 Codex 返回的会话 ID，后续消息使用该 ID 恢复上下文；旧会话没有 ID 时从下一条消息开始建立新的 Codex 会话。
 - 机器管理助手使用独立的流式接口逐条展示 Codex 事件，原同步接口保持兼容；服务端检测到连接中断后停止对应的 Codex 执行。
 - 机器管理助手在服务进程内阻止同一 Codex 会话并发执行；其他进程占用会话时提示等待，不自动新建会话或重试操作。
@@ -149,6 +150,7 @@ except Exception:
 | 2026-12-14 | 服务器功能维护遇到 CLI 模型不可用时提示从「服务器设置」重新选择，不回显原始错误或自动重放任务。CLI 配置的默认模型未在可选列表中时，设置页给出提示并保留自定义模型选择。 | `src/core/server_codex.py`、`web/assets/js/pages/server-codex.js` |
 | 2026-12-14 | 首页和管理页对本地 Codex、OpenAiAgent 管理显示维护锁。工作台在切换页面前提示维护中，包含本地 Codex 任务详情，保留原有权限和后端接口。 | `web/assets/js/app.js` |
 | 2026-12-14 | 管理员在服务器功能维护的服务器设置中选择通用 Codex CLI 默认模型。显式模型优先，未设置时跟随 CLI。 | `src/integrations/codex_cli/`、`src/view/server_codex_view.py` |
+| 2026-12-15 | 打包报错分析在日志根因分析后追加打包机只读验证。没有唯一在线打包机时直接保留日志结果完成任务 | `src/package_error_analysis/pipeline.py`、`web/pages/package-error-analysis-task.html` |
 | 2026-12-08 | 打包报错分析的日志分析读取 package-log-analysis 技能，将技能与完整日志提交给 Codex CLI。分析先确定失败 BuildStep，再确定该步骤根因，并返回证据和优化建议 | `skills/package-log-analysis/SKILL.md`、`src/package_error_analysis/pipeline.py` |
 | 2026-12-07 | 打包报错分析保留实时输出与完整流程图；完成态默认折叠失败证据，展开时按原顺序显示任务结果中的证据 | `web/pages/package-error-analysis-task.html`、`web/assets/js/pages/package-error-analysis-task.js` |
 | 2026-12-04 | 服务器会话重命名在当前条目内编辑，删除确认浮层锚定删除按钮；切换会话取消未提交编辑，复用原 rename/delete 接口 | `web/assets/js/pages/server-codex.js` |
