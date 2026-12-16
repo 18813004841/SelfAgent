@@ -1,6 +1,113 @@
 from __future__ import annotations
 import io, json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request, zipfile
+import base64
 from pathlib import Path
+from runpy import run_path
+from unittest.mock import patch
+
+GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
+DOCUMENT = {"name": "检查 1.txt", "data": base64.b64encode(b"private fixture").decode()}
+MIB = 1024 * 1024
+LIMITS = json.loads((Path(__file__).resolve().parents[1] / "src/chat_attachment_limits.json").read_text(encoding="utf-8"))
+UPLOAD = {"images": [GIF], "files": [DOCUMENT] * min(2, LIMITS["max_files"])}
+
+
+def verify_size_limits(client_root):
+    decode = run_path(str(client_root / "src/codex_attachments.py"))["decode_attachments"]
+    picture_size = LIMITS["image_mib"] * MIB
+    total = LIMITS["total_mib"] * MIB
+
+    def picture(size):
+        return "data:image/gif;base64," + base64.b64encode(b"GIF89a".ljust(size, b"x")).decode()
+
+    # Exact mixed-byte limit and exact single-image limit. Exercise the same-size Base64
+    # block with different padding, and verify that oversized batches never start decoding.
+    image_size = min(picture_size, total - 1)
+    image = picture(image_size)
+    balance = total - image_size
+    document = {"name": "limit.bin", "data": base64.b64encode(bytes(balance)).decode()}
+    images, files = decode({"images": [image], "files": [document]})
+    assert len(images[0][1]) + len(files[0][1]) == total
+    del images, files, document
+    extra = {"name": "limit.bin", "data": base64.b64encode(bytes(balance + 1)).decode()}
+    for body, reason in [
+        ({"images": [picture(picture_size + 1)], "files": [DOCUMENT]}, "单张图片"),
+        ({"images": [image], "files": [extra]}, "总大小"),
+    ]:
+        with patch("base64.b64decode", side_effect=AssertionError("oversized attachment decoded")):
+            try:
+                decode(body)
+            except ValueError as exc:
+                assert reason in str(exc), exc
+            else:
+                raise AssertionError("oversized attachment accepted")
+
+
+def mock_codex():
+    prompt = sys.stdin.buffer.read().decode("utf-8").replace("\r\n", "\n")
+    boundary = prompt.startswith("limits")
+    count = LIMITS["max_images"] if boundary else 1
+    assert sys.argv[2::2] == ["--image"] * count
+    images = [Path(value) for value in sys.argv[3::2]]
+    assert len(set(images)) == count
+    assert all(path.read_bytes() == base64.b64decode(GIF.split(",")[1]) for path in images)
+    image = images[0]
+    refs = json.loads(prompt.splitlines()[-1])
+    assert [entry["name"] for entry in refs] == [DOCUMENT["name"]] * (LIMITS["max_files"] if boundary else len(UPLOAD["files"]))
+    assert len({entry["path"] for entry in refs}) == len(refs)
+    for entry in refs:
+        path = Path(entry["path"])
+        assert path.parent == image.parent and path.read_bytes() == b"private fixture"
+    print(json.dumps({"type": "thread.started", "thread_id": "fixture-id"}))
+    print(json.dumps({"type": "item.completed", "item": {
+        "type": "command_execution", "command": str(image), "aggregated_output": "private fixture"}}))
+    if prompt.startswith("sleep"):
+        time.sleep(30)
+    if prompt.startswith("fail"):
+        raise SystemExit(2)
+    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "ok"}}))
+
+
+def verify_uploads(port, headers, root):
+    def post(body):
+        return request(port, "/api/local-codex/task", json.dumps({"id": task_id, **body}).encode(), headers)
+
+    _, result = request(port, "/api/local-codex/tasks", json.dumps({"name": "uploads", "cwd": str(root)}).encode(), headers)
+    task_id = result["task"]["id"]
+    _, tasks = request(port, "/api/local-codex/tasks")
+    assert tasks["supports_attachments"] is True
+    assert tasks["chat_attachment_limits"] == {key: LIMITS[key] for key in (
+        "total_mib", "image_mib", "max_images", "max_files", "max_text_chars")}
+    # Only send a header, so this fails if the Local Agent tries to read the oversized body.
+    max_body = (3 * LIMITS["total_mib"] + 1) // 2 * MIB
+    assert request(port, "/api/local-codex/task", b"", {**headers, "Content-Length": str(max_body + 1)})[0] == 413
+    for invalid in [
+        {"images": ["file:///local.png"]}, {"images": [GIF.replace("image/gif", "image/png")]},
+        {"files": [{**DOCUMENT, "name": "../leak"}]}, {"files": [{**DOCUMENT, "name": "C:\\leak"}]},
+        {"files": [{**DOCUMENT, "path": "local"}]}, {"files": [{**DOCUMENT, "data": "?"}]},
+        {"files": [DOCUMENT] * (LIMITS["max_files"] + 1), "images": [GIF]},
+        {"images": [GIF] * (LIMITS["max_images"] + 1), "files": [DOCUMENT]}, {"image_paths": ["local"]},
+    ]:
+        assert post({"prompt": "bad", **invalid})[0] == 400, invalid
+    assert not request(port, "/api/local-codex/tasks")[1]["tasks"][0]["messages"]
+    maximum = {"images": [GIF] * LIMITS["max_images"], "files": [DOCUMENT] * LIMITS["max_files"]}
+    for prompt, expected in [("limits", "completed"), ("", "completed"), ("fail", "failed")]:
+        status, submitted = post({"prompt": prompt, **(maximum if prompt == "limits" else UPLOAD)})
+        assert status == 202, submitted
+        for _ in range(50):
+            _, state = request(port, "/api/local-codex/task?task_id=" + task_id)
+            if state["task"]["status"] != "running":
+                break
+            time.sleep(0.1)
+        assert state["task"]["status"] == expected, state
+        assert not list((root / "run").glob("codex-*"))
+        record = request(port, "/api/local-codex/tasks")[1]["tasks"][0]
+        assert record["session_id"] == "fixture-id" and DOCUMENT["name"] in record["messages"][-2]["content"]
+        if expected == "completed":
+            assert record["messages"][-1]["content"] == "ok"
+        for value in (GIF, DOCUMENT["data"], "private fixture", "file-0.txt"):
+            assert value not in str(state) and value not in str(record)
+
 
 def wait_ready(port: int) -> None:
     for _ in range(40):
@@ -41,7 +148,8 @@ def main() -> None:
         client_root = Path(__file__).resolve().parents[1]
         if not (client_root / "src" / "local_agent.py").is_file():
             client_root = Path(__file__).resolve().parents[1] / "workbench" / "machine-dashboard-client"
-        env = {**os.environ, "WORKBENCH_LOCAL_AGENT_LOG_MAX_BYTES": "100", "WORKBENCH_LOCAL_AGENT_LOG_BACKUPS": "2", "WORKBENCH_LOCAL_CODEX_ARGV": json.dumps([sys.executable, "-c", "import time; time.sleep(30)"])}
+        verify_size_limits(client_root)
+        env = {**os.environ, "WORKBENCH_LOCAL_AGENT_LOG_MAX_BYTES": "100", "WORKBENCH_LOCAL_AGENT_LOG_BACKUPS": "2", "WORKBENCH_LOCAL_CODEX_ARGV": json.dumps([sys.executable, str(Path(__file__).resolve()), "--mock-codex"])}
         proc = subprocess.Popen([sys.executable, "-m", "src.local_agent", "--port", str(port), "--dashboard-url", "http://10.0.76.228:18888", "--data-dir", str(root)], cwd=client_root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_ready(port)
@@ -112,10 +220,11 @@ def main() -> None:
             assert len(history) == 2, history
             assert (root / "logs" / "local-agent.log").is_file()
             headers = {"Content-Type": "application/json", "Origin": "http://127.0.0.1:18888"}
+            verify_uploads(port, headers, root)
             status, created = request(port, "/api/local-codex/tasks", json.dumps({"name": "timeout", "cwd": str(root)}).encode(), headers)
             assert status == 201, created
             task_id = created["task"]["id"]
-            status, submitted = request(port, "/api/local-codex/task", json.dumps({"id": task_id, "prompt": "sleep", "timeout_seconds": 1}).encode(), headers)
+            status, submitted = request(port, "/api/local-codex/task", json.dumps({"id": task_id, "prompt": "sleep", "timeout_seconds": 1, **UPLOAD}).encode(), headers)
             assert status == 202 and submitted["status"] == "running", submitted
             state = {}
             for _ in range(40):
@@ -124,11 +233,12 @@ def main() -> None:
                     break
                 time.sleep(0.1)
             assert state.get("task", {}).get("status") == "timed_out", state
+            assert not list((root / "run").glob("codex-*"))
             assert isinstance(state["task"].get("returncode"), int), state
             status, duplicate = request(port, "/api/local-codex/tasks", json.dumps({"name": "cancel", "cwd": str(root)}).encode(), headers)
             assert status == 201, duplicate
             cancel_id = duplicate["task"]["id"]
-            status, started = request(port, "/api/local-codex/task", json.dumps({"id": cancel_id, "prompt": "sleep", "timeout_seconds": 30}).encode(), headers)
+            status, started = request(port, "/api/local-codex/task", json.dumps({"id": cancel_id, "prompt": "sleep", "timeout_seconds": 30, **UPLOAD}).encode(), headers)
             assert status == 202, started
             status, rejected = request(port, "/api/local-codex/task", json.dumps({"id": cancel_id, "prompt": "again", "timeout_seconds": 30}).encode(), headers)
             assert status == 400 and "正在执行" in rejected["error"], rejected
@@ -141,6 +251,7 @@ def main() -> None:
                     break
                 time.sleep(0.1)
             assert final.get("task", {}).get("status") == "cancelled", final
+            assert not list((root / "run").glob("codex-*"))
             status, persisted = request(port, "/api/local-codex/tasks")
             saved = next(item for item in persisted["tasks"] if item["id"] == cancel_id)
             assert saved["status"] == "cancelled", saved
@@ -153,4 +264,7 @@ def main() -> None:
                 assert probe.connect_ex(("127.0.0.1", port)) != 0
 
 if __name__ == "__main__":
-    main()
+    if "--mock-codex" in sys.argv:
+        mock_codex()
+    else:
+        main()

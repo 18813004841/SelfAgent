@@ -29,15 +29,19 @@
           <div id="analysis-verification-row" hidden><dt>打包机验证</dt><dd id="analysis-machine-verification"></dd></div>
         </dl>
       </section>
-      <section id="analysis-chat" class="analysis-chat" aria-label="继续分析">
+      <section id="analysis-chat" class="analysis-chat chat-panel" aria-label="继续分析">
         <h2 id="analysis-chat-title">继续提问</h2>
         <p class="muted">基于这次分析的 Codex 会话和本地日志继续追问。</p>
         <div id="analysis-chat-disclosure" class="analysis-fold">
           <button type="button" class="analysis-fold-title" aria-expanded="true" aria-controls="analysis-chat-log">追问内容</button>
-          <div id="analysis-chat-log" class="analysis-chat-log analysis-fold-body" aria-live="polite"></div>
+          <div id="analysis-chat-log" class="chat-messages analysis-chat-log analysis-fold-body" role="log" tabindex="0" aria-label="追问内容"></div>
         </div>
-        <textarea id="analysis-chat-input" aria-labelledby="analysis-chat-title" rows="2" placeholder="例如：这个报错对应哪一个脚本，应该先改哪里？"></textarea>
-        <div class="analysis-actions"><button type="button" class="primary" id="analysis-chat-send">发送</button><button type="button" id="pause-analysis" hidden>暂停提问</button><span id="analysis-chat-message" class="muted"></span></div>
+        <p id="analysis-chat-message" class="chat-status muted" role="status"></p>
+        <form id="analysis-chat-form" class="chat-composer">
+          <textarea id="analysis-chat-input" aria-labelledby="analysis-chat-title" rows="2" placeholder="例如：这个报错对应哪一个脚本，应该先改哪里？" required disabled></textarea>
+          <button type="submit" class="primary" id="analysis-chat-send" disabled>发送</button>
+          <button type="button" id="pause-analysis" hidden>暂停提问</button>
+        </form>
       </section>
     </section>
     <aside class="analysis-progress card">

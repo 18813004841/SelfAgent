@@ -1,6 +1,6 @@
 from pathlib import Path
 from . import router
-from pathlib import Path
+from .codex_images import chat_input
 from .logging import get_logger
 
 DEBUG_LOG_DIR = Path(__file__).resolve().parents[2] / 'launchers/openai_agent/logs'
@@ -28,8 +28,12 @@ def handle(ctx):
         killed = PROCESS_MANAGER.cleanup("openai-agent")
         ctx.request.send_json(200, {"ok": True, "port": int(os.environ.get("CODEX_GATEWAY_PORT", "8765")), "killed": killed})
     elif ctx.path == "/api/openai-agent/chat":
-        message = str(ctx.body.get("message", "")).strip()
+        message, images, files = chat_input(ctx.body, text_only=True)
         if not message: raise ValueError("message is required")
+        if images or files:
+            parts = [{"type": "input_text", "text": message}]
+            parts.extend({"type": "input_image", "image_url": url} for url in ctx.body.get("images", []))
+            message = [{"role": "user", "content": parts}]
         answer = PROCESS_MANAGER._entry("openai-agent").process.chat(message, str(ctx.body.get("model") or "gpt-5.6-terra"))
         ctx.request.send_json(200, {"ok": True, "answer": answer})
     return True

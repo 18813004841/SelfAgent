@@ -10,6 +10,22 @@
 
 运行 `node --test tests/integration.test.js` 验证版本比较、更新调用及 MCP 入口。测试使用临时插件源，不修改用户配置或安装插件。
 
+## 对话窗口维护
+
+代码辅助分析与前端开发助手共用 `createChatController` 处理发送、防重复提交、轮询和停止，`createChatView` 负责表单、消息、草稿和跟随滚动。两处分别创建 `createPluginChat` 实例，通过 `analysis_*` 和 `frontend_*` MCP 工具调用各自的 `Session`。单次宿主请求默认超时 70 秒，Codex App Server 的 RPC 超时 30 秒。读取失败会提示并继续查询，不会自动重发消息。
+
+分析会话允许在执行中追加指令，回复结束后仍以一秒的间隔查询观察点和 Profiler。前端开发助手在本轮结束时停止轮询，期间可以编辑下一条消息。新建对话时，窗口先停止接收旧回合的事件，宿主确认停止成功后再清空记录。离开插件页面会释放轮询，返回功能中心不会结束会话。
+
+两个窗口都能将图片和文件拖到输入区，也可点「添加附件」选择文件或粘贴截图。点击缩略图或文件名可移除。只发送附件时，输入区会补上分析请求。发送失败会保留草稿和附件，发送成功或成功新建对话后清空附件。
+
+每条消息默认可附 **20 张图片和 32 个 UTF-8 文本文件**。图片支持 PNG、JPEG、WebP 和 GIF，每张最多 10 MiB。文本文件合计最多 12 万字符。所有附件按原始文件大小合计最多 32 MiB。超过任一限制、编码损坏或文件类型不支持时，整条消息都不会发送。移除或缩小附件后可重新提交。
+
+MCP 的 `analysis_send` 和 `frontend_send` 保留 `text`，可另传 `images` 图片数据 URL 数组与 `files` 文件数组。每个文件由 `name` 和 Base64 字符串 `data` 组成。插件在解码前按 Base64 长度和末尾填充计算原始大小，在内存中校验后向 App Server 发送图片输入和文本。文件名和正文作为不可信参考资料附在消息后，插件不从浏览器提供的路径读取文件。
+
+插件通过 `resources/read` 提供单文件页面。公共模块 `chat-controller.js`、`chat-view.js` 和 `codex-images.js` 的源码位于仓库的 `workbench/machine-dashboard-server/web/assets/js/shared/`。默认限制统一维护在 `workbench/machine-dashboard-server/config/chat-attachment-limits.json`。修改后在仓库根目录执行 `node scripts/sync_chat_modules.mjs`，再执行 `node scripts/sync_chat_modules.mjs --check` 核对同步结果。打包时请同时更新 `index.html` 和 `features/chat-attachment-limits.json`。插件在本机读取随包发布的配置，安装后无需工作台服务或源码。可在插件目录运行 `node --test tests/chat-ui.test.js tests/session.test.js tests/integration.test.js`，模拟宿主验证两个窗口的附件、发送、事件接收、暂停、重建和清理。
+
+## 代码辅助分析
+
 Windows 应用包版 Codex 可双击 `restart-codex.cmd` 一键重启。插件主页的“重启 Codex”按钮和安装更新流程也调用同一个 `restart-codex.ps1` 助手。助手先识别当前桌面会话里的 Codex，等待原进程完全退出，再通过 Windows 应用入口重新启动。重启会中断正在运行的任务；如果没有重新打开，请查看 `%LOCALAPPDATA%/SelfAgent/codex-plugin/restart.log` 并手动启动。启动助手成功不等于重启已完成。
 
 代码辅助分析可绑定工程并以只读模式启动独立 Codex 会话，支持发送消息和查看流式事件。堆栈观察点通过 Codex 动态工具调用绑定工程的 `capture.py --session`。插件按行传递 JSON 命令，CLI 持有调试连接并支持多次加点、查询和撤销。结束会话时插件关闭 CLI 输入，CLI 清理调试桥。Profiler 采样也通过动态工具调用工程的 profiler_watch.py。插件管理监听 ID 和运行状态，结束会话时请求取消，Editor 未确认前保留请求文件。旧工程需提供这两个 CLI 入口。

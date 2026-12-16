@@ -66,6 +66,8 @@ class GatewayModel:
                 payload["stream"] = True
                 status, body = self._post(payload)
             if status >= 400:
+                if isinstance(message, list):
+                    raise RuntimeError(f"共享池附件请求失败 ({status})，请检查模型及附件支持")
                 raise RuntimeError(f"共享池请求失败 ({status}): {body[:500]}")
             result = _extract_text(body)
             logger.info("response parsed content_length=%d", len(result))

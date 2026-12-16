@@ -8,6 +8,7 @@ from uuid import UUID
 from core.Log.log_helper import get_default_logger
 from core.repositories import ServerCodexSessionRepository
 from integrations.codex_cli import CodexCliClient, CodexCliError
+from integrations.codex_cli.client import attachment_label
 
 ROOT = Path(__file__).resolve().parents[2]
 repo = ServerCodexSessionRepository()
@@ -41,7 +42,7 @@ def delete_session(user_id, session_id):
         return repo.delete(user_id, session_id)
 
 
-def submit(user_id, session_id, message, images=()):
+def submit(user_id, session_id, message, images=(), files=()):
     with _guard:
         session = repo.get(user_id, session_id)
         if session is None:
@@ -51,12 +52,12 @@ def submit(user_id, session_id, message, images=()):
         messages = session["messages"]
         if messages and messages[-1]["role"] == "user":
             messages.append({"role": "error", "text": "上一轮维护已中断"})
-        messages.append({"role": "user", "text": message + (f" [图片 × {len(images)}]" if images else "")})
+        messages.append({"role": "user", "text": attachment_label(message, images, files)})
         repo.save_messages(user_id, session_id, messages)
         _active_sessions.add(session_id)
         try:
             threading.Thread(
-                target=_run_turn, args=(user_id, session_id, session["codex_session_id"], messages, images),
+                target=_run_turn, args=(user_id, session_id, session["codex_session_id"], messages, images, files),
                 name="server-codex", daemon=True,
             ).start()
         except RuntimeError:
@@ -83,7 +84,7 @@ def _model_unavailable(event):
     )
 
 
-def _run_turn(user_id, session_id, codex_id, messages, images=()):
+def _run_turn(user_id, session_id, codex_id, messages, images=(), files=()):
     logger = get_default_logger("server_codex")
     reply = {"role": "error", "text": "Codex CLI 执行失败，请检查服务器的登录与运行配置"}
     if images:
@@ -155,7 +156,7 @@ def _run_turn(user_id, session_id, codex_id, messages, images=()):
         if os.name == "nt":
             config["windows.sandbox"] = '"unelevated"'
         result = CodexCliClient(sandbox=None).execute(
-            prompt, cwd=ROOT, images=images, session_id=codex_id, on_event=on_event,
+            prompt, cwd=ROOT, images=images, files=files, session_id=codex_id, on_event=on_event,
             config_overrides=config, pin_resume_cwd=True,
         )
         if not observed_id or (codex_id and observed_id != codex_id):

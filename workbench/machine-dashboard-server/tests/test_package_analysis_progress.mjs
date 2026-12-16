@@ -17,13 +17,13 @@ assert.equal(progressForTask({status:"completed", events:legacy}).stages.verify,
 assert.equal(progressForTask({events:[{message:"读取归档日志：开始"}]}).stages.archive, "active");
 
 const elements = new Map();
-function element() { return {textContent:"", value:"", dataset:{}, disabled:false, before(){}, classList:{toggle(){}}, setAttribute(){}, querySelector(){return null;}, replaceChildren(){}}; }
+function element() { return {textContent:"", value:"", children:[], dataset:{}, disabled:false, before(){}, classList:{toggle(){}}, setAttribute(){}, querySelector(){return null;}, replaceChildren(...nodes){this.children=nodes;}}; }
 for (const id of [
   "analysis-input", "analysis-log", "analysis-detail-title", "analysis-detail-status", "analysis-output-state",
   "analysis-message", "progress-percent", "progress-caption", "run-analysis", "pause-analysis",
   "analysis-parsed", "analysis-report", "analysis-result", "analysis-evidence", "analysis-evidence-log",
   "analysis-log-disclosure", "analysis-flow-disclosure", "analysis-chat-log", "analysis-chat-input",
-  "analysis-chat-send", "analysis-chat-message",
+  "analysis-chat-form", "analysis-chat-send", "analysis-chat-message",
 ]) elements.set(`#${id}`, element());
 const nodes = ["parse","archive","worker","analysis","verify","save_result"].map(step=>({...element(),dataset:{step}}));
 const edges = ["parse-archive","archive-analysis","archive-worker","worker-analysis","worker-failure","analysis-verify","verify-save"].map(edge => {

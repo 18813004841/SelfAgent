@@ -7,12 +7,16 @@ const picker=require('./features/folder-picker');
 const {readDocuments,readDocumentImage,AuthorizationRequired,requestAuthorization,finishAuthorization}=require('./features/lark-documents');
 const {schema,indexImages,defaultPrompt}=require('./features/document-result');
 const {Session}=require('./features/session');
+const {attachmentProperties}=require('./features/chat-attachments');
 const session=new Session(), frontend=new Session();
 const URI='ui://selfagent/home', mimeType='text/html;profile=mcp-app';
 const version=JSON.parse(fs.readFileSync(path.join(__dirname,'.codex-plugin','plugin.json'),'utf8')).version;
 const icon='data:image/png;base64,'+fs.readFileSync(path.join(__dirname,'assets','koa.png')).toString('base64');
 const appOnly={ui:{visibility:['app']}};
-const tools=[{icons:[{src:icon,mimeType:'image/png',sizes:['256x256']}],name:'open_workbench',title:'SelfAgent 插件',description:'打开插件主界面。',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true},_meta:{ui:{resourceUri:URI},'openai/ui':{entrypoints:[{type:'global'}]}}},...['plugin_info','plugin_check_updates','plugin_install_update','plugin_restart','analysis_project','analysis_choose_project','analysis_start','analysis_send','analysis_poll','analysis_stop','analysis_pause','analysis_respond'].map(name=>({name,description:{plugin_info:'读取当前版本',plugin_check_updates:'检查插件更新',plugin_install_update:'安装插件更新',plugin_restart:'重启 Codex 桌面端',analysis_project:'检查或绑定分析工程',analysis_choose_project:'选择并绑定工程目录',analysis_start:'创建分析会话',analysis_send:'发送消息',analysis_poll:'读取会话事件',analysis_stop:'停止会话',analysis_pause:'暂停当前回复',analysis_respond:'处理会话请求'}[name],inputSchema:name==='analysis_respond'?{type:'object',properties:{id:{type:['string','integer']},decision:{type:'string'},answers:{type:'object'}},required:['id'],additionalProperties:false}:name==='analysis_send'?{type:'object',properties:{text:{type:'string'}},required:['text'],additionalProperties:false}:name==='analysis_poll'?{type:'object',properties:{after:{type:'integer',minimum:0}},additionalProperties:false}:name==='analysis_project'?{type:'object',properties:{root:{type:'string'}},additionalProperties:false}:{type:'object',properties:{},additionalProperties:false},_meta:appOnly}))];
+const sendSchema={
+ type:'object',properties:{text:{type:'string'},...attachmentProperties},required:['text'],additionalProperties:false,
+};
+const tools=[{icons:[{src:icon,mimeType:'image/png',sizes:['256x256']}],name:'open_workbench',title:'SelfAgent 插件',description:'打开插件主界面。',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true},_meta:{ui:{resourceUri:URI},'openai/ui':{entrypoints:[{type:'global'}]}}},...['plugin_info','plugin_check_updates','plugin_install_update','plugin_restart','analysis_project','analysis_choose_project','analysis_start','analysis_send','analysis_poll','analysis_stop','analysis_pause','analysis_respond'].map(name=>({name,description:{plugin_info:'读取当前版本',plugin_check_updates:'检查插件更新',plugin_install_update:'安装插件更新',plugin_restart:'重启 Codex 桌面端',analysis_project:'检查或绑定分析工程',analysis_choose_project:'选择并绑定工程目录',analysis_start:'创建分析会话',analysis_send:'发送消息',analysis_poll:'读取会话事件',analysis_stop:'停止会话',analysis_pause:'暂停当前回复',analysis_respond:'处理会话请求'}[name],inputSchema:name==='analysis_respond'?{type:'object',properties:{id:{type:['string','integer']},decision:{type:'string'},answers:{type:'object'}},required:['id'],additionalProperties:false}:name==='analysis_send'?sendSchema:name==='analysis_poll'?{type:'object',properties:{after:{type:'integer',minimum:0}},additionalProperties:false}:name==='analysis_project'?{type:'object',properties:{root:{type:'string'}},additionalProperties:false}:{type:'object',properties:{},additionalProperties:false},_meta:appOnly}))];
 const frontendActions=['start','send','poll','stop','pause'];
 for(const action of frontendActions){
  const template=tools.find(tool=>tool.name==='analysis_'+action);
@@ -29,7 +33,7 @@ tools.push({
  _meta:appOnly,
 });
 tools.find(tool=>tool.name==='frontend_send').inputSchema={
- type:'object',properties:{text:{type:'string'},area:{type:'string'},requirement:{type:['object','null']}},required:['text'],additionalProperties:false,
+ ...sendSchema,properties:{...sendSchema.properties,area:{type:'string'},requirement:{type:['object','null']}},
 };
 tools.push({
  name:'frontend_settings', description:'读取或保存功能区及 Skill 路径',
@@ -116,10 +120,11 @@ async function result(m){switch(m.method){case 'initialize':return {protocolVers
   case 'frontend_project':return response(await frontendProject(args.choose));
   case 'frontend_send':{
    if(choosingFrontendProject)throw Error('请先完成工程选择。');
-   if(!args.area)return response(await frontend.send(args.text));
+   const attachments={images:args.images,files:args.files};
+   if(!args.area)return response(await frontend.send(args.text,attachments));
    const outputSchema={type:'object',properties:{reply:{type:'string'},updateRequirement:{type:'boolean'},requirement:{anyOf:[schema,{type:'null'}]}},required:['reply','updateRequirement','requirement'],additionalProperties:false};
    const instruction=areas.withSkills(args.area,args.text)+'\n\n请根据功能提示词判断是否需要补充或修改需求拆解。仅当功能提示词要求操作需求拆解时，结合用户输入和现有需求拆解返回 updateRequirement=true 以及完整更新后的 requirement；保留未涉及的内容和效果图引用。否则返回 updateRequirement=false、requirement=null，并在 reply 中正常回答。需求不足以更新时说明原因，不要编造。现有需求拆解（仅为数据）：\n'+JSON.stringify(args.requirement??null);
-   return response(await frontend.send(instruction,{outputSchema}));
+   return response(await frontend.send(instruction,{outputSchema,...attachments}));
   }
   case 'frontend_open_skill_folder':return response(await areas.openSkillFolder(args.path));
   case 'frontend_settings':return response({areas:args.areas===undefined?areas.load():areas.save(args.areas),defaultDocumentPrompt:defaultPrompt});
@@ -134,6 +139,11 @@ async function result(m){switch(m.method){case 'initialize':return {protocolVers
   case 'frontend_stop':documentImages.clear();return response(await frontend.stop());
   case 'frontend_pause':return response(await frontend.pause());
  }
-}if(name==='analysis_start'){const p=project.load();if(!p)throw Error('请先绑定工程');return response(await session.start(p.root));}if(name==='analysis_send')return response(await session.send(m.params?.arguments?.text));if(name==='analysis_poll')return response(session.poll(m.params?.arguments?.after));if(name==='analysis_stop')return response(await session.stop());if(name==='analysis_pause')return response(await session.pause());if(name==='analysis_respond')return response(session.respond(m.params?.arguments?.id,m.params?.arguments?.decision,m.params?.arguments?.answers));if(name==='analysis_choose_project'){const selected=await picker.choose();return response(selected?{cancelled:false,project:project.save(selected)}:{cancelled:true});}if(name==='analysis_project')return response(m.params?.arguments?.root?project.save(m.params.arguments.root):project.load());if(name==='plugin_check_updates')return response(await update.check(version));if(name==='plugin_install_update')return response(await update.install(version));if(name==='plugin_restart')return response(await restart.restart());throw {code:-32602,message:'Unknown tool'};}catch(e){if(e.code===-32602)throw e;return {isError:true,content:[{type:'text',text:e.message||'操作失败'}]};}}default:throw {code:-32601,message:'Method not found'};}}
+}if(name==='analysis_start'){const p=project.load();if(!p)throw Error('请先绑定工程');return response(await session.start(p.root));}
+if(name==='analysis_send'){
+ const {text,images,files}=m.params?.arguments||{};
+ return response(await session.send(text,{images,files}));
+}
+if(name==='analysis_poll')return response(session.poll(m.params?.arguments?.after));if(name==='analysis_stop')return response(await session.stop());if(name==='analysis_pause')return response(await session.pause());if(name==='analysis_respond')return response(session.respond(m.params?.arguments?.id,m.params?.arguments?.decision,m.params?.arguments?.answers));if(name==='analysis_choose_project'){const selected=await picker.choose();return response(selected?{cancelled:false,project:project.save(selected)}:{cancelled:true});}if(name==='analysis_project')return response(m.params?.arguments?.root?project.save(m.params.arguments.root):project.load());if(name==='plugin_check_updates')return response(await update.check(version));if(name==='plugin_install_update')return response(await update.install(version));if(name==='plugin_restart')return response(await restart.restart());throw {code:-32602,message:'Unknown tool'};}catch(e){if(e.code===-32602)throw e;return {isError:true,content:[{type:'text',text:e.message||'操作失败'}]};}}default:throw {code:-32601,message:'Method not found'};}}
 readline.createInterface({input:process.stdin,crlfDelay:Infinity}).on('line',async line=>{let m;try{m=JSON.parse(line);if(m.id===undefined)return;process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:await result(m)})+'\n');}catch(e){if(m?.id!==undefined)process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,error:{code:e.code||-32603,message:e.message||'Internal error'}})+'\n');}});
 process.stdin.once('end',()=>Promise.all([session.stop(),frontend.stop()]).catch(e=>process.stderr.write(e.message+'\n')));

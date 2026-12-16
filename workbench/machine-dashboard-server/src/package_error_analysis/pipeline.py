@@ -705,7 +705,7 @@ def list_tasks(limit: int = 50) -> list[dict[str, Any]]:
     return tasks
 
 
-def ask_task(task_id: str, message: str, images=()) -> dict[str, Any]:
+def ask_task(task_id: str, message: str, images=(), files=()) -> dict[str, Any]:
     """Continue the Codex session created by this analysis task."""
     text = message.strip()
     if not text:
@@ -719,9 +719,9 @@ def ask_task(task_id: str, message: str, images=()) -> dict[str, Any]:
         raise _AnalysisFailure("这次分析没有可继续的 Codex 会话或本地日志")
     if task.get("chat_running"):
         raise _AnalysisFailure("上一个追问还在执行，请等待回复完成")
-    from integrations.codex_cli.client import CodexCliClient, CodexCliError
+    from integrations.codex_cli.client import CodexCliClient, CodexCliError, attachment_label
     chat = list(task.get("chat") or [])
-    chat.append({"role": "user", "text": text + (f" [图片 × {len(images)}]" if images else ""), "time": time.strftime("%H:%M:%S")})
+    chat.append({"role": "user", "text": attachment_label(text, images, files), "time": time.strftime("%H:%M:%S")})
     task["chat"] = chat
     task["chat_running"] = True
     _save(task)
@@ -733,7 +733,7 @@ def ask_task(task_id: str, message: str, images=()) -> dict[str, Any]:
     )
     try:
         result = CodexCliClient(timeout=300).execute(
-            instruction + text, images=images,
+            instruction + text, images=images, files=files,
             cwd=Path(log_path).parent,
             session_id=session_id,
             pin_resume_cwd=True,

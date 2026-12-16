@@ -11,7 +11,7 @@ export function createPageScope() {
       try {
         const response = await window.fetch(url, {
           ...options,
-          signal: controller.signal,
+          signal: options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal,
         });
         if (disposed) return cancelled();
         return response;
@@ -27,6 +27,9 @@ export function createPageScope() {
       }, delay);
       timers.add(timer);
       return timer;
+    },
+    clearInterval(timer) {
+      if (timers.delete(timer)) window.clearInterval(timer);
     },
     dispose() {
       disposed = true;

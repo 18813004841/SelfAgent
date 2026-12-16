@@ -2,7 +2,7 @@
 from core import server_codex
 from integrations.codex_cli import models, CodexCliError
 from . import router
-from .codex_images import chat_images
+from .codex_images import chat_input
 from .logging import get_logger
 
 logger = get_logger("server_codex")
@@ -76,12 +76,11 @@ def handle(ctx):
             if found:
                 request.send_json(200, {"ok": True, "title": title})
         else:
-            images = chat_images(ctx.body)
-            fields = {k: v for k, v in ctx.body.items() if k != "images"}
-            if images and fields.get("message", "") == "":
-                fields["message"] = "请分析所附图片"
-            message = text_field(fields, "message", 32000)
-            found = server_codex.submit(user_id, session_id, message, images)
+            message, images, files = chat_input(ctx.body)
+            if set(ctx.body) - {"message", "images", "files"}:
+                raise ValueError("请提交有效的 message")
+            message = text_field({"message": message}, "message", 32000)
+            found = server_codex.submit(user_id, session_id, message, images, files=files)
             if found:
                 request.send_json(202, {"ok": True})
         if not found:

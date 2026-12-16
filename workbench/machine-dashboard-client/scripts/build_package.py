@@ -19,6 +19,9 @@ def main() -> None:
     match = re.search(r'^version\s*=\s*["\']([^"\']+)["\']', project, re.MULTILINE)
     if not match or match.group(1) != version:
         raise SystemExit("VERSION and pyproject.toml version do not match")
+    limits = root / "src" / "chat_attachment_limits.json"
+    if not limits.is_file():
+        raise SystemExit("required client configuration missing: src/chat_attachment_limits.json")
     output = args.output.resolve(); output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         for name in FILES:
@@ -35,6 +38,7 @@ def main() -> None:
                     info.external_attr = (0o100755 << 16) | 0o755
         for path in (root / "src").glob("*.py"):
             archive.write(path, f"machine-dashboard-client/src/{path.name}")
+        archive.write(limits, f"machine-dashboard-client/src/{limits.name}")
         for name in SCRIPTS:
             path = root / "scripts" / name
             if not path.is_file():

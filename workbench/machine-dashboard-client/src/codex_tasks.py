@@ -2,10 +2,13 @@ from __future__ import annotations
 import json, os, shutil, sqlite3, subprocess, threading, time, uuid
 from pathlib import Path
 from contextlib import contextmanager
+from .codex_attachments import attachment_event, stage_attachments
+from .paths import ClientPaths
 
 class CodexTaskStore:
-    def __init__(self, database: Path) -> None:
+    def __init__(self, database: Path, run_dir: Path | None = None) -> None:
         self.database = database
+        self.run_dir = run_dir or ClientPaths(database.parent).run
         database.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._running = {}
@@ -56,16 +59,19 @@ class CodexTaskStore:
         messages = current["messages"] + [{"role": "user", "content": prompt}]
         self.update({"id": task_id, "cwd": cwd, "status": "running", "prompt": prompt, "messages": messages})
 
-    def submit(self, prompt, cwd, task_id, session_id, timeout_seconds=None):
+    def submit(self, prompt, cwd, task_id, session_id, timeout_seconds=None, *, images=(), files=()):
         if timeout_seconds is not None and (type(timeout_seconds) is not int or timeout_seconds < 1 or timeout_seconds > 86400):
             raise ValueError("timeout_seconds 必须是 1 到 86400 的整数")
         task = {"id": task_id, "prompt": prompt, "cwd": cwd, "session_id": session_id, "status": "running", "events": [], "returncode": None, "timeout": timeout_seconds, "cancel": False, "process": None}
         with self._lock:
             if self._running.get(task_id, {}).get("status") == "running":
                 raise ValueError("任务正在执行，请先取消或等待完成")
-            self.mark_running(task_id, cwd, prompt)
+            label = prompt + (f" [图片 × {len(images)}]" if images else "")
+            label += "".join(f" [文件 {name}]" for name, _ in files)
+            self.mark_running(task_id, cwd, label)
             self._running[task_id] = task
-        threading.Thread(target=self._run, args=(task_id,), daemon=True).start()
+        # Only the worker owns the bytes. The task dictionary is returned by the status endpoint.
+        threading.Thread(target=self._run, args=(task_id, images, files), daemon=True).start()
         return {"task_id": task_id, "status": "running"}
 
     def cancel(self, task_id):
@@ -97,8 +103,18 @@ class CodexTaskStore:
         with self._connect() as db:
             db.execute("UPDATE tasks SET status=?, session_id=?, messages_json=?, log=? WHERE id=?", (task["status"], session_id, json.dumps(messages, ensure_ascii=False), json.dumps(task["events"], ensure_ascii=False), task["id"]))
 
-    def _run(self, task_id):
+    def _run(self, task_id, images=(), files=()):
         task = self._running[task_id]
+        try:
+            with stage_attachments(self.run_dir, images, files) as (image_args, note):
+                outcome = self._execute(task, image_args, note)
+        except Exception as exc:
+            outcome = "failed"
+            task["events"].append({"type": "error", "message": str(exc)})
+        task["status"] = outcome
+        self.save_result(task)
+
+    def _execute(self, task, image_args, note):
         try:
             command = "codex.cmd" if os.name == "nt" else "codex"
             executable = shutil.which(command) or shutil.which("codex")
@@ -108,16 +124,20 @@ class CodexTaskStore:
             override = os.environ.get("WORKBENCH_LOCAL_CODEX_ARGV")
             if override:
                 args = json.loads(override)
-                if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+                if not isinstance(args, list) or not args or not all(isinstance(item, str) for item in args):
                     raise ValueError("WORKBENCH_LOCAL_CODEX_ARGV 必须是字符串数组")
             elif task.get("session_id"):
                 args = [executable, "exec", "resume", task["session_id"], "--json", "--skip-git-repo-check", "-"]
             else:
                 args = [executable, "exec", "--json", "--skip-git-repo-check", "-C", cwd, "-"]
+            if args[-1] == "-":
+                args[-1:-1] = image_args
+            else:
+                args.extend(image_args)
             proc = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
             task["process"] = proc
             task["pid"] = proc.pid
-            proc.stdin.write(task["prompt"])
+            proc.stdin.write(task["prompt"] + note)
             proc.stdin.close()
             def read_output():
                 for line in proc.stdout:
@@ -128,7 +148,7 @@ class CodexTaskStore:
                         event = json.loads(line)
                     except json.JSONDecodeError:
                         event = {"type": "output", "text": line}
-                    task["events"].append(event)
+                    task["events"].append(attachment_event(event) if image_args or note else event)
             reader = threading.Thread(target=read_output, daemon=True)
             reader.start()
             outcome = None
@@ -152,12 +172,12 @@ class CodexTaskStore:
                 proc.wait(timeout=5)
             reader.join(timeout=5)
             task["returncode"] = proc.returncode
-            task["status"] = outcome
-            self.save_result(task)
-        except Exception as exc:
-            task["status"] = "failed"
-            task["events"].append({"type": "error", "message": str(exc)})
-            self.save_result(task)
+            return outcome
+        finally:
+            proc = task.get("process")
+            if proc and proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
 
     @staticmethod
     def _public(row):

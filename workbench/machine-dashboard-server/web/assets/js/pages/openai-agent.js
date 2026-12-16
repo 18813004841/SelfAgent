@@ -1,6 +1,9 @@
-import { load } from "../app.js";
+import {imageComposer} from "../shared/codex-images.js";
+import { createChatController } from "../shared/chat-controller.js";
+import { chatJson } from "../shared/chat-http.js";
+import { createChatView } from "../shared/chat-view.js";
 import { createPageScope } from "../shared/page-scope.js";
-let scope;
+let scope, controller;
 const fetch = (...args) => scope.fetch(...args);
 const setInterval = (...args) => scope.setInterval(...args);
 async function refreshOpenAiAgentStatus() {
@@ -65,42 +68,46 @@ async function stopOpenAiAgent() {
   await refreshOpenAiAgentStatus();
 }
 
-async function initOpenAiAgent() {
-  await refreshOpenAiAgentStatus();
-  setInterval(refreshOpenAiAgentStatus, 1000);
-  document.getElementById("agent-chat-send").onclick = async () => {
-    const input = document.getElementById("agent-chat-input"),
-      status = document.getElementById("agent-chat-status"),
-      answer = document.getElementById("agent-chat-answer");
-    if (!input.value.trim()) return;
-    const startedAt = performance.now();
-    status.textContent = "请求中...";
-    try {
-      const d = await fetch("/api/openai-agent/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: input.value,
-          model: document.getElementById("agent-chat-model").value,
-        }),
-      }).then((r) => r.json());
-      const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
-      if (!d.ok) throw Error(d.error);
-      answer.textContent = d.answer;
-      status.textContent = "完成 · 耗时 " + elapsed + " 秒";
-    } catch (e) {
-      const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
-      status.textContent = "请求失败 · 耗时 " + elapsed + " 秒：" + e.message;
-    }
-  };
-}
-export async function mount() {
+export async function mount(content) {
   scope = createPageScope();
   document.querySelector("#agent-start").onclick = startOpenAiAgent;
   document.querySelector("#agent-stop").onclick = stopOpenAiAgent;
   document.querySelector("#agent-cleanup").onclick = cleanupOpenAiAgent;
-  await initOpenAiAgent();
+  const get = name => content.querySelector("#agent-chat-" + name);
+  const model = get("model");
+  const view = createChatView({
+    log: get("answer"), form: get("form"), input: get("input"),
+    attachments: imageComposer(get("input"), {textOnly: true}),
+    sendButton: get("send"), status: get("status"),
+  });
+  let startedAt;
+  const elapsed = () => ((performance.now() - startedAt) / 1000).toFixed(2);
+  controller = createChatController({
+    scope,
+    async send({message, images, files, label}) {
+      startedAt = performance.now();
+      view.setStatus("请求中…");
+      const question = {role: "user", text: label};
+      view.render([question]);
+      const {answer} = await chatJson(scope, "/api/openai-agent/chat", {
+        message, model: model.value, ...(images.length && {images}), ...(files.length && {files}),
+      }, {timeout: 130000});
+      view.render([question, {role: "assistant", text: answer}]);
+      view.setStatus(`完成 · 耗时 ${elapsed()} 秒`);
+    },
+    onBusy(key, busy) {
+      model.disabled = busy;
+      view.disabled(busy);
+    },
+    onError(error) {
+      view.setStatus(`请求失败 · 耗时 ${elapsed()} 秒：${error.message}`);
+    },
+  });
+  view.bind(controller);
+  await refreshOpenAiAgentStatus();
+  setInterval(refreshOpenAiAgentStatus, 1000);
 }
 export function unmount() {
+  controller?.dispose();
   scope?.dispose();
 }

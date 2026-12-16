@@ -24,5 +24,9 @@ class ClientPaths:
         return self.root / "logs" / "local-agent.log"
 
     @property
+    def run(self) -> Path:
+        return self.root / "run"
+
+    @property
     def pid(self) -> Path:
-        return self.root / "run" / "local-agent.pid"
+        return self.run / "local-agent.pid"

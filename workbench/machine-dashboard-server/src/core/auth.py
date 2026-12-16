@@ -1,5 +1,6 @@
 from __future__ import annotations
 import hashlib, hmac, os, secrets
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from .storage import connect
 from .permissions import ALL_MODULES, modules_for_role
@@ -29,15 +30,41 @@ def user_summary(db, user):
     if user["is_admin"]: role = "admin"
     permissions = modules_for_role(role)
     return {"id": user["id"], "username": user["username"], "display_name": user["display_name"], "role": role, "is_admin": role == "admin", "enabled": bool(user["enabled"]), "modules": permissions}
+
+
+def create_session(db, user_id):
+    token = secrets.token_urlsafe(32)
+    expires = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
+    db.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",
+               (hashlib.sha256(token.encode()).hexdigest(), user_id, expires.isoformat()))
+    return token
+
+
 def login(username, password):
-    db = connect(); user = db.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-    if not user or not user["enabled"] or not _check_password(password, user["password_hash"]): db.close(); return None
-    token = secrets.token_urlsafe(32); expires = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
-    db.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)", (hashlib.sha256(token.encode()).hexdigest(), user["id"], expires.isoformat())); db.commit(); result = user_summary(db, user); db.close(); return token, result
+    with closing(connect()) as db, db:
+        user = db.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        if not user or not user["enabled"] or not _check_password(password, user["password_hash"]):
+            return None
+        return create_session(db, user["id"]), user_summary(db, user)
+
+
+def session_user(db, token):
+    if not token:
+        return None
+    return db.execute(
+        "SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id "
+        "WHERE s.token_hash=? AND s.expires_at>? AND u.enabled=1",
+        (hashlib.sha256(token.encode()).hexdigest(), datetime.now(timezone.utc).isoformat()),
+    ).fetchone()
+
+
 def current(token):
     if not token: return None
-    db = connect(); row = db.execute("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.enabled=1", (hashlib.sha256(token.encode()).hexdigest(), datetime.now(timezone.utc).isoformat())).fetchone()
-    result = user_summary(db, row) if row else None; db.close(); return result
+    with closing(connect()) as db:
+        row = session_user(db, token)
+        return user_summary(db, row) if row else None
+
+
 def logout(token):
     if token:
         db = connect(); db.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),)); db.commit(); db.close()

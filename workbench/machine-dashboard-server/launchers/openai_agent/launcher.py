@@ -77,14 +77,16 @@ class OpenAIAgentLauncher(ManagedProcess):
         # /health for external readiness checks without claiming other PIDs.
         return True
 
-    def chat(self, message: str, model: str | None = None) -> str:
+    def chat(self, message: str | list[dict], model: str | None = None) -> str:
         root = self.project_root.resolve()
         python_exe = root / ".venv" / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
         interpreter = str(python_exe) if python_exe.is_file() else sys.executable
-        command = [interpreter, str(Path(__file__).with_name("chat.py")), message, "--project-root", str(root), "--model", model or os.getenv("CODEX_MODEL", "gpt-5.6-terra")]
-        self.logger.info("launcher.openai_agent.chat command=%s", command)
-        result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=120, env={**os.environ, "PYTHONPATH": str(root)})
+        command = [interpreter, str(Path(__file__).with_name("chat.py")), "--stdin-json", "--project-root", str(root), "--model", model or os.getenv("CODEX_MODEL", "gpt-5.6-terra")]
+        self.logger.info("launcher.openai_agent.chat model=%s", command[-1])
+        result = subprocess.run(command, cwd=root, capture_output=True, encoding="utf-8", timeout=120,
+                                input=json.dumps(message, ensure_ascii=False),
+                                env={**os.environ, "PYTHONPATH": str(root), "PYTHONIOENCODING": "utf-8"})
         if result.returncode:
-            self.logger.error("launcher.openai_agent.chat.error code=%s stderr=%s", result.returncode, result.stderr.strip())
+            self.logger.error("launcher.openai_agent.chat.error code=%s", result.returncode)
             raise RuntimeError(result.stderr.strip() or "Agent 对话失败")
         return result.stdout.strip()

@@ -18,11 +18,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
+from .codex_attachments import ATTACHMENT_LIMITS, decode_attachments
 from .codex_tasks import CodexTaskStore
 from .paths import ClientPaths
 from .processes import LocalProcesses
 
 DEFAULT_PORT = 18991
+MAX_TASK_MIB = (3 * ATTACHMENT_LIMITS["total_mib"] + 1) // 2
+MAX_TASK_BODY = MAX_TASK_MIB * 1024 * 1024
 CLIENT_VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
 LOG_MAX_BYTES = int(os.environ.get("WORKBENCH_LOCAL_AGENT_LOG_MAX_BYTES", str(5 * 1024 * 1024)))
 LOG_BACKUPS = int(os.environ.get("WORKBENCH_LOCAL_AGENT_LOG_BACKUPS", "3"))
@@ -41,7 +44,7 @@ class LocalAgent:
     def __init__(self, paths: ClientPaths, dashboard_url: str) -> None:
         self.paths = paths
         self.dashboard_url = normalize_dashboard_url(dashboard_url).rstrip("/")
-        self.tasks = CodexTaskStore(paths.data / "codex-tasks.sqlite")
+        self.tasks = CodexTaskStore(paths.data / "codex-tasks.sqlite", paths.run)
         self.processes = LocalProcesses(paths)
         self._lock = threading.Lock()
         self.settings = self._load()
@@ -237,7 +240,20 @@ def make_handler(agent: LocalAgent):
             self._route("GET")
 
         def do_POST(self) -> None:
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or (urlparse(self.path).path == "/api/local-codex/task" and length > MAX_TASK_BODY):
+                # The rejected body is unread. Do not interpret it as the next request.
+                self.close_connection = True
+                if not self._trusted_request():
+                    self._send(403, {"ok": False, "error": "untrusted dashboard origin"})
+                elif length < 0:
+                    self._send(400, {"ok": False, "error": "Content-Length 无效"})
+                else:
+                    self._send(413, {"ok": False, "error": f"本地任务请求体不能超过 {MAX_TASK_MIB} MiB"})
+                return
             raw = self.rfile.read(length) if length else b""
             self._route("POST", raw)
 
@@ -398,7 +414,8 @@ def make_handler(agent: LocalAgent):
                 agent.processes.stop_codex()
                 self._send(200, {"ok": True, "running": False})
             elif path == "/api/local-codex/tasks" and method == "GET":
-                self._send(200, {"ok": True, "tasks": agent.tasks.list()})
+                self._send(200, {"ok": True, "tasks": agent.tasks.list(), "supports_attachments": True,
+                                 "chat_attachment_limits": ATTACHMENT_LIMITS})
             elif path == "/api/local-codex/tasks" and method == "POST":
                 body = self._json_body(raw)
                 action = body.get("action")
@@ -418,7 +435,14 @@ def make_handler(agent: LocalAgent):
                     self._send(201, {"ok": True, "task": agent.tasks.create(name, cwd)})
             elif path == "/api/local-codex/task" and method == "POST":
                 body = self._json_body(raw)
-                prompt = str(body.get("prompt", "")).strip()
+                if {"image_paths", "file_paths", "attachments"} & body.keys():
+                    raise ValueError("附件需要使用 images 和 files，不接受附件路径")
+                images, files = decode_attachments(body)
+                if not isinstance(body.get("prompt", ""), str):
+                    raise ValueError("prompt 必须是文本")
+                prompt = body.get("prompt", "").strip()
+                if not prompt and (images or files):
+                    prompt = "请分析所附文件" if files else "请分析所附图片"
                 record_id = str(body.get("id", "")).strip()
                 if not prompt or not record_id:
                     raise ValueError("任务 ID 和内容不能为空")
@@ -429,7 +453,8 @@ def make_handler(agent: LocalAgent):
                 if not Path(cwd).expanduser().is_dir():
                     raise ValueError("工程工作区不存在或不是目录")
                 timeout = body.get("timeout_seconds")
-                submitted = agent.tasks.submit(prompt, cwd, record_id, task.get("session_id"), timeout)
+                submitted = agent.tasks.submit(prompt, cwd, record_id, task.get("session_id"), timeout,
+                                               images=images, files=files)
                 self._send(202, {"ok": True, **submitted})
             elif path == "/api/local-codex/task/cancel" and method == "POST":
                 body = self._json_body(raw)

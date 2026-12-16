@@ -21,7 +21,7 @@
 | 场景 | 入口 | 现状 |
 | --- | --- | --- |
 | 2026-12-04 | 服务器开发对话的重命名、删除以两个紧凑图标按钮内嵌于左侧选中会话条目的右侧，与名称同一行；Codex 公开执行事件摘要保存在当前用户消息的 progress 中，沿用会话状态轮询返回，完成和失败后保留 | `src/core/server_codex.py`、`web/assets/js/pages/server-codex.js` |
-| 2026-12-03 | 服务器功能维护通过页面内表单重命名、确认删除本人会话；删除复用维护执行锁，正在执行的会话拒绝删除 | `src/view/server_codex_view.py`、`src/core/server_codex.py`、`web/assets/js/pages/server-codex.js` |
+| 服务器功能维护 | 管理员通过页面内表单重命名、确认删除共享会话。删除复用维护执行锁，正在执行的会话拒绝删除 | `src/core/repositories.py`、`src/core/server_codex.py`、`web/assets/js/shared/chat-session-view.js` |
 | 通用应用日志 | `src/core/Log.AppLogger`、`core.Log.log_helper.get_default_logger` | 读取 `core.settings` 的等级、调试开关和日志根目录 |
 | View 接口日志 | `core.Log.log_helper.get_view_logger` 或 `src/view/logging.py` 的 `get_logger` | 区分接口生命周期与功能调试日志 |
 | 代码检查 | `core.Log.log_helper.get_code_review_logger` | 写入代码检查功能目录 |
@@ -82,7 +82,7 @@ except Exception:
 - 智能打包默认复用工作台 Jenkins 管理账号，提交前在同一会话获取 crumb。未在管理页保存账号时可同时设置 `JENKINS_BUILD_USERNAME`、`JENKINS_BUILD_TOKEN` 和 `JENKINS_BUILD_HOSTS`（逗号分隔的 IP:端口）覆盖默认账号。独立配置不完整、目标不匹配或认证失败时禁止回退。优先使用 HTTPS。
 - 在 Jenkins 管理 → 智能打包新建卡片，名称如“37包”，别名用逗号分隔。测试包、正式包分别粘贴任务或构建地址（如 `/job/demo/123/` 的完整 URL）录入。核对默认值和需确认项后保存，所有 manage 用户可修改参数并运行。仅在共享卡片中使用可公开给这些用户的值。两种模式可指向不同任务，模式名称本身不会改动 Jenkins 参数。
 
-- 服务器维护、机器管理和打包分析追问共用图片控件。仅传图片数据，不接受浏览器指定的服务器路径。图片数量由 Codex CLI 决定。
+- 对话附件共用 `shared/codex-images.js`。默认值统一维护在 `config/chat-attachment-limits.json`，随共享代码一起同步。工作台可通过 `server-settings.json` 的 `chat_attachment_limits` 覆盖，以登录会话接口返回的公开限制做前端校验。各接收端独立复核，超限时拒绝整轮。文件选择、拖入或粘贴只更新当前草稿，发送时提交图片 data URL 和普通文件的名称、Base64 内容。后端校验名称和大小，不接受客户机路径。按回合处理并清理临时文件，不在历史和日志中保存上传载荷。接口不能读取的类型给出提示。
 
 - 工作台启动时恢复已启用的定时任务，新增任务或修改时间后确保调度器运行。手动关闭后暂停至手动启动、下次保存计划或工作台重启。仅开发者及以上用户可见并使用“修改时间”，通过 POST /api/scheduler-tasks/update 提交 id、run_time，按服务器本地时间同步更新显示时间和下次触发时间。
 
@@ -110,6 +110,7 @@ except Exception:
 - 配置、用户数据、输出物和日志路径集中由 `core.settings` 或现有存储模块管理。
 - 业务模块不要自行初始化全局日志、数据库连接或重复的路径解析。
 - JavaScript 公共逻辑放入 `web/assets/js/shared`，页面专属逻辑放入 `pages`；轮询必须有变化检测和停止条件。
+- 对话窗口复用 `shared/chat-controller.js` 和 `shared/chat-view.js`，多会话入口使用 `shared/chat-sessions.js`。协议、权限和业务控件由所属入口提供。修改对话控制、显示或附件模块后从仓库根目录运行 `node scripts/sync_chat_modules.mjs` 并加 `--check` 复核。详见[接入方式](docs/chat.md)。
 - 通用短提示通过 `shared/tips.js` 展示，默认两秒消失；37工程参数共享保存在工作台服务端 SQLite，连接同一服务端的客户端和授权账号读取同一份参数，页面打开时回填；共享配置尚未保存时可读取当前账号的历史配置。
 - HTML 页面沿用现有公共样式、导航和错误提示模式，新增按钮必须处理禁用和重复点击。
 
@@ -147,6 +148,10 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-16 | 工作台使用用户名和密码登录，开放自主注册。用户中心保留账号信息和退出登录。 | `src/server.py`、`web/pages/login.html` |
+| 2026-12-16 | 附件默认每轮共 32 MiB，单图 10 MiB，图片最多 20 张，普通文件最多 32 个。以文本传给模型的文件合计最多 12 万字符。输入区和接收端都校验，超限拒绝整轮并保留草稿。 | [附件限制](docs/chat.md) |
+| 2026-12-16 | 对话输入支持拖入图片和普通文件，沿用原发送接口，按服务能力处理附件。 | [对话窗口](docs/chat.md) |
+| 2026-12-16 | 对话入口共用发送、轮询和窗口显示，按接口能力接入会话管理、图片和暂停。业务上下文由页面提供，插件随包内嵌同源浏览器代码，运行时保持独立。 | `web/assets/js/shared/chat-controller.js`、`web/assets/js/shared/chat-view.js`、[对话窗口](docs/chat.md) |
 | 2026-12-16 | 首页普通功能区的「后端百晓生」使用原生链接在新标签页打开，不经过工作台的 `data-page` 路由。 | `web/index.html` |
 | 2026-12-14 | 服务器功能维护遇到 CLI 模型不可用时提示从「服务器设置」重新选择，不回显原始错误或自动重放任务。CLI 配置的默认模型未在可选列表中时，设置页给出提示并保留自定义模型选择。 | `src/core/server_codex.py`、`web/assets/js/pages/server-codex.js` |
 | 2026-12-14 | 首页和管理页对本地 Codex、OpenAiAgent 管理显示维护锁。工作台在切换页面前提示维护中，包含本地 Codex 任务详情，保留原有权限和后端接口。 | `web/assets/js/app.js` |

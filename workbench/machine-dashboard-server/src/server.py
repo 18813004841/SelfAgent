@@ -27,6 +27,7 @@ os.environ["LOCAL_WORKBENCH_START_TIMESTAMP"] = START_TIMESTAMP
 from core.storage import decode_schedule, get_settings, save_settings, default_settings, PID_PATH, CENTER_PID_PATH, MACHINE_CONTROL_STORE_PATH
 from core.repositories import ScheduleRepository
 from core.settings import load_local_settings
+from core import chat_limits
 from core.Log import AppLogger
 from process_manager import ProcessManager
 from process_manager.operation_log import get_operation_logger
@@ -42,7 +43,7 @@ from schedulers.code_review_scheduler import CodeReviewScheduler, start_task, st
 from schedulers.scheduler_controller import SchedulerController
 from view import router as view_router, ViewContext
 from view import routes as _view_routes
-from core.auth import ensure_admin, login, current, logout, _hash_password, has_module
+from core.auth import SESSION_DAYS, ensure_admin, login, current, logout, _hash_password, has_module
 from core.permissions import MODULES, ALL_MODULES, ROLES, module_for_path, role_at_least, modules_for_role
 
 # 工作台 HTTP 端口。所有服务端口均可通过环境变量配置，避免本地服务冲突。
@@ -173,20 +174,34 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print(f"[{self.log_date_time_string()}] {self.client_address[0]} {fmt % args}", flush=True)
 
-    def send_json(self, code: int, value):
+    def send_json(self, code: int, value, *, cookie=None):
         data = json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
         self.send_response(code)
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
-    def _token(self):
+    def cookie(self, name):
         raw = self.headers.get("Cookie", "")
         for item in raw.split(";"):
-            if item.strip().startswith("workbench_session="): return item.strip().split("=", 1)[1]
+            if item.strip().startswith(name + "="):
+                return item.strip().split("=", 1)[1]
         return None
+
+    def _token(self):
+        return self.cookie("workbench_session")
+
+    def session_cookie(self, token, *, secure=None):
+        if secure is None:
+            secure = self.headers.get("Origin", "").startswith("https://")
+        age = SESSION_DAYS * 86400 if token else 0
+        return (f"workbench_session={token}; HttpOnly; SameSite=Lax; Max-Age={age}; Path=/"
+                + ("; Secure" if secure else ""))
+
     def _auth(self, path):
         if path.startswith("/api/auth/") or path in ("/", "/index.html", "/pages/login.html", "/pages/register.html") or path.startswith("/assets/"):
             return None
@@ -213,6 +228,17 @@ class Handler(BaseHTTPRequestHandler):
         if cached is not None:
             return cached
         length = int(self.headers.get("Content-Length", "0"))
+        try:
+            if length < 0:
+                raise ValueError("请求大小无效")
+            if urllib.parse.urlparse(self.path).path.startswith((
+                "/api/server-maintenance/codex/sessions/", "/api/central-ai/chat",
+                "/api/package-error-analysis/chat", "/api/openai-agent/chat",
+            )):
+                chat_limits.check_request_size(length)
+        except ValueError:
+            self.close_connection = True
+            raise
         self._request_body = json.loads(self.rfile.read(length) or b"{}")
         return self._request_body
 
@@ -225,7 +251,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/auth/login":
                 body = self.read_body(); result = login(str(body.get("username", "")).strip(), str(body.get("password", "")))
                 if not result: self.send_json(401, {"ok": False, "error": "用户名或密码错误"}); return
-                token, user = result; self.send_response(200); self.send_header("Set-Cookie", f"workbench_session={token}; HttpOnly; SameSite=Lax; Max-Age=604800; Path=/"); self.send_header("Content-Type", "application/json; charset=utf-8"); data = json.dumps({"ok": True, "user": user}, ensure_ascii=False).encode(); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data); return
+                token, user = result
+                self.send_json(200, {"ok": True, "user": user}, cookie=self.session_cookie(token))
+                return
             if path == "/api/auth/register":
                 body = self.read_body(); username = str(body.get("username", "")).strip(); password = str(body.get("password", "")); display_name = str(body.get("display_name") or username).strip()
                 if not username or len(username) < 3 or len(username) > 64: raise ValueError("用户名长度必须为 3-64 位")
@@ -239,7 +267,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 finally: db.close()
                 self.send_json(201, {"ok": True, "message": "注册成功，请等待管理员开通功能权限"}); return
-            if path == "/api/auth/logout": logout(self._token()); self.send_response(200); self.send_header("Set-Cookie", "workbench_session=; Max-Age=0; Path=/"); self.send_header("Content-Type", "application/json; charset=utf-8"); data=b'{"ok":true}'; self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data); return
+            if path == "/api/auth/logout":
+                logout(self._token())
+                self.send_json(200, {"ok": True}, cookie=self.session_cookie(""))
+                return
             user = self._auth(path)
             if user is False: return
             if path.startswith("/api/jenkins/permissions/") and not user["is_admin"]:
@@ -416,7 +447,10 @@ class Handler(BaseHTTPRequestHandler):
             kind = path[1:]; data = standalone_auth_html(kind).encode("utf-8")
             self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data); return
         if path == "/api/auth/session":
-            user = current(self._token()); self.send_json(200, {"ok": True, "user": user, "modules": MODULES}); return
+            user = current(self._token())
+            self.send_json(200, {"ok": True, "user": user, "modules": MODULES,
+                                 "chat_attachment_limits": chat_limits.current() if user else None})
+            return
         if path == "/api/modules": self.send_json(200, {"ok": True, "modules": MODULES}); return
         if path == "/api/users":
             user = current(self._token())
@@ -490,8 +524,9 @@ def main():
             ensure_running(sys.modules[__name__])
     except Exception:
         logger.exception("scheduler.autostart.failed")
-    OPERATION_LOG.info("[feature=machine-dashboard] server.started url=http://%s:%s host_scope=%s", HOST, PORT, "lan" if HOST in {"0.0.0.0", "::"} else "local")
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    with ThreadingHTTPServer((HOST, PORT), Handler) as server:
+        OPERATION_LOG.info("[feature=machine-dashboard] server.started url=http://%s:%s host_scope=%s", HOST, PORT, "lan" if HOST in {"0.0.0.0", "::"} else "local")
+        server.serve_forever()
 
 
 if __name__ == "__main__":

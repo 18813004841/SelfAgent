@@ -16,7 +16,7 @@
   </div>
   <p id="openai-agent-msg" class="muted" role="status"></p>
 </section>
-<section class="card" aria-labelledby="agent-chat-title">
+<section class="card chat-panel" aria-labelledby="agent-chat-title">
   <h2 id="agent-chat-title">单轮对话</h2>
   <label for="agent-chat-model"> 模型： </label>
   <select id="agent-chat-model">
@@ -30,16 +30,13 @@
     <option>gpt-6-luna</option>
     <option>gpt-6-astra</option>
   </select>
+  <div id="agent-chat-answer" class="chat-messages" tabindex="0" role="log" aria-label="本轮对话"></div>
   <label class="agent-input-label" for="agent-chat-input">消息</label>
-  <textarea
-    id="agent-chat-input"
-    rows="5"
-    class="agent-editor"
-    placeholder="输入消息..."
-  ></textarea>
-  <button type="button" class="primary" id="agent-chat-send">发送</button>
+  <form id="agent-chat-form" class="chat-composer">
+    <textarea id="agent-chat-input" rows="5" placeholder="输入消息…" required></textarea>
+    <button type="submit" class="primary" id="agent-chat-send">发送</button>
+  </form>
   <p id="agent-chat-status" class="muted" role="status"></p>
-  <pre id="agent-chat-answer" class="agent-chat-answer" tabindex="0" role="region" aria-label="Agent 回复"></pre>
 </section>
 </div>
 

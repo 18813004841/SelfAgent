@@ -1,4 +1,6 @@
 import {labels, element, button, groups, allowsEmpty} from "./jenkins-card-fields.js";
+import {createChatController} from "../shared/chat-controller.js";
+import {createChatView} from "../shared/chat-view.js";
 const compact = text => text.toLowerCase().replace(/\s/g, "");
 
 function editor(id = "", mode = "test") {
@@ -58,20 +60,20 @@ function mountHistory(request) {
   return load;
 }
 
-export function mountBuildChat(request, onSubmitted) {
+export function mountBuildChat(request, onSubmitted, scope) {
   const refreshHistory = mountHistory(request);
   const root = document.querySelector("#build-chat");
   const find = id => root.querySelector("#bc-" + id);
   const panel = find("panel"), status = find("status"), thread = find("thread");
   const list = find("list"), ask = find("ask"), query = find("query");
+  const view = createChatView({log: thread, input: query, form: ask, status});
   let cards = [], editable = false, busy = false;
   const api = (action = "", body) => request("/api/jenkins/cards" + action, body ? {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
   } : {cache: "no-store"});
 
   function say(text, me = false) {
-    thread.append(element("p", text, me ? "bc-me" : "muted"));
-    thread.scrollTop = thread.scrollHeight;
+    return view.append({role: me ? "user" : "assistant", text});
   }
 
   async function perform(message, work) {
@@ -151,8 +153,7 @@ export function mountBuildChat(request, onSubmitted) {
           link.href = result.queue || result.job;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
-          say(card.name + " · " + (rebuild ? "Rebuild #" + result.source : labels[active]) + " 已提交");
-          thread.lastElementChild.append(" ", link);
+          say(card.name + " · " + (rebuild ? "Rebuild #" + result.source : labels[active]) + " 已提交").append(" ", link);
           panel.replaceChildren();
           status.textContent = result.warning || "";
           onSubmitted();
@@ -171,11 +172,8 @@ export function mountBuildChat(request, onSubmitted) {
     render();
   }
 
-  ask.onsubmit = event => {
-    event.preventDefault();
-    const text = query.value.trim();
-    if (!text || busy) return;
-    query.value = "";
+  function matchCard({message: text}) {
+    if (busy) return false;
     say(text, true);
     const phrase = compact(text).replace(/正式包|测试包/g, "包");
     const hits = cards.filter(card => [card.name, ...card.aliases.split(/[,，、\n]/)]
@@ -189,7 +187,10 @@ export function mountBuildChat(request, onSubmitted) {
         say("该卡片未配置" + labels[preferred] + "，请重新选择。");
       } else open(hits[0], preferred);
     } else say(hits.length ? "匹配到多个任务，请选择卡片。" : "未找到匹配项，请选择已有卡片或换个名称。");
-  };
+  }
+  view.bind(createChatController({
+    scope, send: matchCard, onError: error => view.setStatus(error.message),
+  }));
   function load() {
     perform("正在加载卡片…", async () => {
       const data = await api();

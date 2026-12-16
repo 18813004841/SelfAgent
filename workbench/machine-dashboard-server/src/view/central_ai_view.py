@@ -15,7 +15,7 @@ from functools import wraps
 from typing import Any
 
 from . import router
-from .codex_images import chat_images
+from .codex_images import chat_input
 from .logging import get_logger
 
 logger = get_logger("central_ai", "central-server")
@@ -113,10 +113,7 @@ def _get_workers() -> list[dict[str, Any]]:
 @router.route("POST", "/api/central-ai/chat", "/api/central-ai/chat-stream")
 @_guard_session
 def handle(ctx):
-    message = str(ctx.body.get("message", "")).strip()
-    images = chat_images(ctx.body)
-    if images and not message:
-        message = "请分析所附图片"
+    message, images, _ = chat_input(ctx.body, text_only=True)
     if not message:
         raise ValueError("message 不能为空")
     logger.info("central_ai.request.begin message_length=%s", len(message))

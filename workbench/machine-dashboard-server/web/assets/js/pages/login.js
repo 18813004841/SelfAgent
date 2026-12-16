@@ -6,7 +6,7 @@ export function mount(root = document) {
     url: "/api/auth/login",
     pending: "正在登录…",
     failure: "登录失败，请重试。",
-    onSuccess: () => { location.href = "/"; },
+    redirect: () => "/",
   });
 }
 export function unmount() { scope?.dispose(); }

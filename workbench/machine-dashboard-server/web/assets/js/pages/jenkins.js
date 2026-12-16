@@ -171,7 +171,7 @@ export async function mount() {
       document.querySelector("#jenkins-permissions-tab").hidden = !session.user?.is_admin;
       document.querySelectorAll("[data-jenkins-manage]").forEach(section => { section.hidden = !session.user?.modules?.includes("manage"); });
       if (session.user?.modules?.includes("manage")) {
-        mountBuildChat(request, pollBuilds);
+        mountBuildChat(request, pollBuilds, scope);
         pollBuilds();
         scope.setInterval(pollBuilds, 10000);
       }

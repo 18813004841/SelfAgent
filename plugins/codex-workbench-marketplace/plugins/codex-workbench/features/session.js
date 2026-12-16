@@ -1,6 +1,7 @@
 const {TracepointCli,dynamicTools,scriptPath}=require('./tracepoint-cli');
 const cp=require('node:child_process'), readline=require('node:readline'), fs=require('node:fs'), path=require('node:path');
 const {ProfilerCli,profilerTools}=require('./profiler-cli');
+const {chatInput}=require('./chat-attachments');
 const version=require('../.codex-plugin/plugin.json').version;
 const confirmTool={type:'function',name:'analysis_confirm_operation',description:'Show an operation instruction and wait for the user to explicitly confirm readiness.',inputSchema:{type:'object',properties:{instruction:{type:'string',minLength:1,maxLength:1000}},required:['instruction'],additionalProperties:false}};
 const readyLabel='已准备好，继续分析';
@@ -67,7 +68,17 @@ class Session {
   child.stdin.write(JSON.stringify({id,result:{success,contentItems:[{type:'inputText',text}]}})+'\n');
  }
  fail(message){for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error(message));}this.pending.clear();this.event('error',message);}
- async send(text,{summary,outputSchema}={}){if(!this.thread)throw Error('请先创建对话');if(typeof text!=='string'||!text.trim())throw Error('请输入分析目标');const input=[{type:'text',text:text.trim()}];if(this.turn){await this.rpc('turn/steer',{threadId:this.thread,expectedTurnId:this.turn,input});}else{const r=await this.rpc('turn/start',{threadId:this.thread,input,...(summary?{summary}:{}),...(outputSchema?{outputSchema}:{})});this.turn=r.turn.id;}return {ok:true};}
+ async send(text,{summary,outputSchema,images,files}={}){
+  if(!this.thread)throw Error('请先创建对话');
+  const input=chatInput(text,images,files);
+  if(this.turn){
+   await this.rpc('turn/steer',{threadId:this.thread,expectedTurnId:this.turn,input});
+  }else{
+   const r=await this.rpc('turn/start',{threadId:this.thread,input,...(summary?{summary}:{}),...(outputSchema?{outputSchema}:{})});
+   this.turn=r.turn.id;
+  }
+  return {ok:true};
+ }
  respond(id,decision,answers){const key=String(id),r=this.requests.get(key);if(!r)throw Error('请求已结束或不存在');let result;if(r.confirmation){if(answers?.ready?.answers?.[0]!==readyLabel)throw Error('请确认已准备好');this.confirmationResult(this.child,r.id,true,'用户已确认完成操作，可以继续分析。');this.requests.delete(key);return {ok:true};}if(r.method==='item/commandExecution/requestApproval'||r.method==='item/fileChange/requestApproval'){if(!['accept','decline'].includes(decision))throw Error('无效的选择');result={decision};}else if(r.method==='item/tool/requestUserInput'){if(!answers||typeof answers!=='object')throw Error('请填写答复');result={answers};}else throw Error('此请求暂不支持在插件中处理，请暂停并在 Codex 中处理');this.child.stdin.write(JSON.stringify({id:r.id,result})+'\n');this.requests.delete(key);return {ok:true};}
  async pause(){if(!this.turn)throw Error('当前没有正在运行的回复');await this.rpc('turn/interrupt',{threadId:this.thread,turnId:this.turn});return {ok:true,message:'已请求暂停，等待本轮结束'};}
  async stop(){if(!this.child)return {ok:true};const child=this.child;const trace=this.trace;this.child=null;this.thread=null;this.turn=null;child.kill();const closing=Promise.all([trace.close(),this.profiler.close()]);this.fail('对话已停止');this.events=[];this.seq=0;this.requests.clear();this.commands.clear();await closing;return {ok:true};}

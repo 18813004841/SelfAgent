@@ -4,9 +4,9 @@
     <h2>智能打包</h2>
     <button type="button" id="bc-history-open" aria-haspopup="dialog" aria-controls="bc-history">构建历史</button>
   </div>
-  <div id="bc-thread" role="log" aria-label="打包对话"></div>
+  <div id="bc-thread" class="chat-messages" role="log" aria-label="打包对话" tabindex="0"></div>
   <div class="bc-row" id="bc-list"></div>
-  <form id="bc-ask" class="bc-row">
+  <form id="bc-ask" class="chat-composer bc-row">
     <input id="bc-query" required aria-label="打包需求" placeholder="例如，帮我打一个 37 包" autocomplete="off">
     <button type="submit" class="primary">发送</button>
   </form>

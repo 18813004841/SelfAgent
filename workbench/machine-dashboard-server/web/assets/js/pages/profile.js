@@ -1,28 +1,38 @@
+import { createPageScope } from "../shared/page-scope.js";
+import { readAuthSession } from "../shared/auth-form.js";
+
 const roleNames = { user: "普通用户", advanced: "高级用户", developer: "开发者", admin: "管理员" };
-export async function mount() {
-  const msg = document.querySelector("#profile-msg");
-  try {
-    const response = await fetch("/api/auth/session", { cache: "no-store" });
-    const data = await response.json();
-    if (!response.ok || !data.user) throw new Error("登录状态已失效");
-    const user = data.user;
-    document.querySelector("#profile-username").textContent = user.username;
-    document.querySelector("#profile-display").textContent = user.display_name || "—";
-    document.querySelector("#profile-role").textContent = roleNames[user.role] || user.role;
-  } catch (error) {
-    msg.textContent = error.message;
-  }
-  document.querySelector("#profile-logout").onclick = async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
+let scope;
+
+export async function mount(root = document) {
+  const page = createPageScope();
+  scope = page;
+  const msg = root.querySelector("#profile-msg");
+  const buttons = root.querySelectorAll(".profile-card button");
+  root.querySelector("#profile-logout").addEventListener("click", async () => {
+    buttons.forEach(button => { button.disabled = true; });
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
-      if (!response.ok) throw new Error("退出登录失败");
-      location.reload();
-    } catch (error) {
-      button.disabled = false;
-      msg.textContent = error.message;
+      const response = await page.fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok || !(await response.json()).ok) throw new Error();
+      location.replace("/login");
+    } catch {
+      buttons.forEach(button => { button.disabled = false; });
+      msg.textContent = "退出登录失败，请重试。";
     }
-  };
+  }, { signal: page.signal });
+
+  try {
+    const { user } = await readAuthSession(page);
+    if (page.signal.aborted) return;
+    if (!user) {
+      location.replace("/login");
+      return;
+    }
+    root.querySelector("#profile-username").textContent = user.username;
+    root.querySelector("#profile-display").textContent = user.display_name || "—";
+    root.querySelector("#profile-role").textContent = roleNames[user.role] || user.role;
+  } catch {
+    msg.textContent = "无法读取账号信息，请刷新页面重试。";
+  }
 }
-export function unmount() {}
+export function unmount() { scope?.dispose(); }
