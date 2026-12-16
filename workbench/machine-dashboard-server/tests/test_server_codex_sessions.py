@@ -13,6 +13,30 @@ with patch('view.logging.get_logger', return_value=Mock()):
     from view import server_codex_view
 
 
+class CliDiscoveryTest(unittest.TestCase):
+    def test_mac_cli_version_selection(self):
+        from integrations.codex_cli import client
+        with patch.object(client.sys, "platform", "darwin"), patch.dict(
+                client.os.environ, {"WORKBENCH_CODEX_EXECUTABLE": ""}), patch.object(
+                client.shutil, "which", side_effect=lambda name: name), patch.object(
+                client.subprocess, "run") as run:
+            cli = client.CodexCliClient()
+            for current, bundled, expected in [
+                ("0.99.0", "0.178.0-alpha.5", client._CHATGPT_CLI),
+                ("0.178.0", "0.178.0-alpha.5", "codex"),
+                ("0.180.0", "0.178.0", "codex"),
+                ("unknown", "0.178.0", "codex"),
+            ]:
+                with self.subTest(current=current):
+                    run.side_effect = [SimpleNamespace(stdout="codex-cli " + version)
+                                       for version in (current, bundled)]
+                    self.assertEqual(cli.resolve_executable(), expected)
+            run.side_effect = [SimpleNamespace(stdout="codex-cli 0.148.0"), OSError()]
+            self.assertEqual(cli.resolve_executable(), "codex")
+            client.os.environ["WORKBENCH_CODEX_EXECUTABLE"] = "pinned"
+            self.assertEqual(client.CodexCliClient().resolve_executable(), "pinned")
+
+
 class SessionRoutesTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -76,6 +100,18 @@ class SessionRoutesTest(unittest.TestCase):
             self.assertEqual(self.settings_request()[1]["model"], "b")
             self.assertEqual(self.settings_request("POST", {"model": ""})[0], 200)
             self.assertNotIn("-m", arguments())
+
+    def test_refresh_expands_choices_without_changing_saved_model(self):
+        path = storage.USER_ROOT / "settings.json"
+        with patch.object(storage, "get_user_settings_path", return_value=path), patch.object(
+                server_codex_view.models, "model_list", side_effect=[
+                    (["old"], "new"), (["new", "old"], "new")]):
+            storage.save_settings({**storage.default_settings(), "codex_cli_model": "old"})
+            before = path.read_bytes()
+            self.assertEqual(self.settings_request()[1]["models"], ["old"])
+            self.assertEqual(self.settings_request(), (200, {
+                "ok": True, "models": ["new", "old"], "model": "old", "cli_default": "new"}))
+            self.assertEqual(path.read_bytes(), before)
 
     def test_model_list_failure(self):
         with patch.object(server_codex_view.models, "model_list",

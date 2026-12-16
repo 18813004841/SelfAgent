@@ -3,8 +3,10 @@ from __future__ import annotations
 import tempfile
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -49,6 +51,19 @@ def default_model() -> str:
         raise CodexCliError("无法读取服务器模型设置") from exc
 
 
+_CHATGPT_CLI = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+
+
+def _cli_version(command: str) -> tuple[int, ...]:
+    try:
+        result = subprocess.run([command, "--version"], capture_output=True, text=True,
+                                timeout=3, check=True)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return ()
+    match = re.match(r"codex-cli (\d+)\.(\d+)\.(\d+)\b", result.stdout)
+    return tuple(map(int, match.groups())) if match else ()
+
+
 class CodexCliClient:
     """执行一次 Codex CLI 任务；不启动或管理 app-server。"""
 
@@ -60,7 +75,18 @@ class CodexCliClient:
         self.timeout = timeout
 
     def resolve_executable(self) -> str:
-        command = self.executable or (shutil.which("codex.cmd") if os.name == "nt" else shutil.which("codex")) or shutil.which("codex")
+        if self.executable:
+            return self.executable
+        command = shutil.which("codex.cmd") if os.name == "nt" else None
+        command = command or shutil.which("codex")
+        # Older CLI builds may expose only a subset of the account's models.
+        if sys.platform == "darwin" and (bundled := shutil.which(_CHATGPT_CLI)):
+            if not command:
+                return bundled
+            if bundled != command:
+                version = _cli_version(command)
+                if version and _cli_version(bundled) > version:
+                    return bundled
         if not command:
             raise CodexCliError("找不到 Codex CLI，请安装 codex 并加入 PATH")
         return command
