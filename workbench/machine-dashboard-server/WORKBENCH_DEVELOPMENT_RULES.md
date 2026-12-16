@@ -147,6 +147,7 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-16 | 首页普通功能区的「后端百晓生」使用原生链接在新标签页打开，不经过工作台的 `data-page` 路由。 | `web/index.html` |
 | 2026-12-14 | 服务器功能维护遇到 CLI 模型不可用时提示从「服务器设置」重新选择，不回显原始错误或自动重放任务。CLI 配置的默认模型未在可选列表中时，设置页给出提示并保留自定义模型选择。 | `src/core/server_codex.py`、`web/assets/js/pages/server-codex.js` |
 | 2026-12-14 | 首页和管理页对本地 Codex、OpenAiAgent 管理显示维护锁。工作台在切换页面前提示维护中，包含本地 Codex 任务详情，保留原有权限和后端接口。 | `web/assets/js/app.js` |
 | 2026-12-14 | 管理员在服务器功能维护的服务器设置中选择通用 Codex CLI 默认模型。显式模型优先，未设置时跟随 CLI。 | `src/integrations/codex_cli/`、`src/view/server_codex_view.py` |
