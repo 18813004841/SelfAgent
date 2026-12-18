@@ -169,6 +169,7 @@ except Exception:
 | 2026-12-17 | K1 GM 地址下拉框通过 POST address/delete 删除当前登录用户的收藏，保留默认地址和授权配置。 | [K1 GM 专家](docs/k1-gm.md) |
 | 2026-12-17 | K1 GM 设置通过 options 读取、address 保存 PhpRay 地址，服务器 SQLite 按用户去重。收藏地址不授予使用服务器认证信息的权限。 | [K1 GM 专家](docs/k1-gm.md) |
 | 2026-12-17 | k1GM专家复用 KOA 专家模板与公共对话组件。仅展示对话窗口，提问自动检索并读取方法详情，预览和确认在对话内完成。PhpRay 目录按环境与授权范围缓存，咨询和分类不执行操作，执行须校验白名单、权限与一次性确认。 | [k1GM专家](docs/k1-gm.md) |
+| 2026-12-17 | 对话粘贴的剪贴板图片在浏览器端统一转换为真实 PNG，兼容 Windows 截图的 BMP/DIB 剪贴板数据，并同步插件内嵌附件组件。 | `web/assets/js/shared/codex-images.js`、`plugins/codex-workbench-marketplace/plugins/codex-workbench/index.html` |
 | 2026-12-16 | 服务端模型查询和任务执行共用 CLI 解析。显式路径优先，macOS 自动比较 PATH 与 ChatGPT 内置 CLI 的版本，保留已保存的模型选择。 | `src/integrations/codex_cli/client.py` |
 | 2026-12-16 | 工作台使用用户名和密码登录，开放自主注册。用户中心保留账号信息和退出登录。 | `src/server.py`、`web/pages/login.html` |
 | 2026-12-16 | 附件默认每轮共 32 MiB，单图 10 MiB，图片最多 20 张，普通文件最多 32 个。以文本传给模型的文件合计最多 12 万字符。输入区和接收端都校验，超限拒绝整轮并保留草稿。 | [附件限制](docs/chat.md) |
