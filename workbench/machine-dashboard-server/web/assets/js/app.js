@@ -1,5 +1,7 @@
 const pageTitles = {
   home: "工作台",
+  "koa-experts": "KOA 专家",
+  "koa-gm": "K1 GM 专家",
   overview: "总览",
   scheduler: "定时任务",
   "code-review": "代码检查",
@@ -27,6 +29,7 @@ const pageTitles = {
   profile: "用户中心",
 };
 const pageModules = {
+  "koa-gm": () => import("./pages/koa-gm.js"),
   overview: () => import("./pages/overview.js"),
   scheduler: () => import("./pages/scheduler.js"),
   "code-review": () => import("./pages/code-review.js"),
@@ -66,7 +69,7 @@ function lacksModule(page) {
   if (page === "users") return !currentUser.is_admin || !currentUser.modules?.includes("manage");
   if (["server-codex", "intelligent-maintenance"].includes(page)) return !currentUser.is_admin;
   const aliases = {"project-37-maintenance": "server-maintenance", "package-error-analysis": "frontend", "package-error-analysis-task": "frontend", "skin-store": "store", "local-codex-task": "local-codex", "test-scheduler": "scheduler"};
-  if (["home", "profile", "jenkins", "login"].includes(page)) return false;
+  if (["home", "profile", "jenkins", "login", "koa-experts", "koa-gm"].includes(page)) return false;
   const module = aliases[page] || page;
   if (Array.isArray(currentUser.modules)) return !currentUser.modules.includes(module);
   return ["central-server", "openai-agent", "server-maintenance"].includes(module) && (levels[currentUser.role] || 1) < 3;
@@ -128,9 +131,10 @@ export async function load(page, options = {}) {
   activeModule = undefined;
   const content = document.querySelector("#content");
   try {
-    const response = name === "home" ? null : await fetch(`/pages/${name}.html`, { cache: "no-store" });
+    const template = document.getElementById(name + "-template");
+    const response = template ? null : await fetch(`/pages/${name}.html`, { cache: "no-store" });
     if (response && !response.ok) throw new Error(`页面加载失败：${response.status}`);
-    const html = name === "home" ? document.querySelector("#home-template").innerHTML : await response.text();
+    const html = template ? template.innerHTML : await response.text();
     const module = pageModules[name] ? await pageModules[name]() : undefined;
     if (version !== navigation) return;
     content.innerHTML = html;
@@ -153,6 +157,7 @@ export async function load(page, options = {}) {
     }
     activeModule = module;
     await module?.mount(content, new URLSearchParams(query), {
+      userId: currentUser?.id ?? currentUser?.username,
       canEditScheduleTime: levels[currentUser?.role] >= levels.developer,
     });
     if (version !== navigation) return;
