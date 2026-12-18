@@ -150,6 +150,8 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-18 | 智能打包卡片可选择或输入一个分组，随卡片保存。候选卡片按组显示，缺省归入「未分组」，名称和别名匹配规则不变。 | [卡片编辑器](web/assets/js/pages/jenkins-card-editor.js)、[智能打包](web/assets/js/pages/jenkins-cards.js) |
+| 2026-12-18 | Jenkins 卡片编辑器只清空当前模式的地址和参数，保存卡片时生效，至少保留一种模式。 | [卡片编辑器](web/assets/js/pages/jenkins-card-editor.js) |
 | 2026-12-18 | GM 写操作结束后收起操作区，保留返回或待核实提示，允许展开详情。 | [K1 GM](docs/k1-gm.md) |
 | 2026-12-18 | 增加道具按授权环境从 PhpRay 同步完整道具表到 k1_item_catalog，失败保留旧缓存，服务端核对两种 ID，减少和删除仅限持有道具。 | [K1 GM](docs/k1-gm.md) |
 | 2026-12-18 | K1 GM 统一选服，按授权配置解析 PhpRay 和背包目标，切服后旧卡片失效。 | [K1 GM](docs/k1-gm.md) |

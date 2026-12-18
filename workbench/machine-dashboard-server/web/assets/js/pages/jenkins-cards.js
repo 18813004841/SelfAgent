@@ -94,7 +94,20 @@ export function mountBuildChat(request, onSubmitted, scope) {
 
   function options(items = cards, preferred) {
     list.replaceChildren();
-    for (const card of items) list.append(button(card.name, () => open(card, preferred)));
+    const rows = new Map();
+    for (const card of items) {
+      const name = card.group || "未分组";
+      if (!rows.has(name)) {
+        const row = element("div", "", "bc-row");
+        row.append(element("strong", name));
+        rows.set(name, row);
+      }
+      rows.get(name).append(button(card.name, () => open(card, preferred)));
+    }
+    const ungrouped = rows.get("未分组");
+    rows.delete("未分组");
+    list.append(...rows.values());
+    if (ungrouped) list.append(ungrouped);
   }
 
   function open(source, preferred = "test") {

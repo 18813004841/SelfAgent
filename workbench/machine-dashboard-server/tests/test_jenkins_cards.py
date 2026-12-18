@@ -84,6 +84,19 @@ class CardTests(unittest.TestCase):
         self.assertEqual(self.posted, [(self.job + 'buildWithParameters',
                                         dict(Version='37', Channel='B', Debug='false'))])
 
+    def test_card_group(self):
+        mode = self.call('/import', dict(url=self.job))['mode']
+        self.call('/save', dict(name='37包', aliases='', modes=dict(test=mode)))
+        card = self.call()['cards'][0]
+        self.assertEqual(card['group'], '')
+        for invalid in (False, 'x' * 65, 'a\nb'):
+            self.call('/save', dict(card, group=invalid), status=400)
+        self.call('/save', dict(card, group='  渠道包  '))
+        card = self.call()['cards'][0]
+        self.assertEqual(card['group'], '渠道包')
+        self.call('/save', dict(card, group=''))
+        self.assertEqual(self.call()['cards'][0]['group'], '')
+
     def test_roundtrip(self):
         mode = self.call('/import', dict(url=self.job + '17/'))['mode']
         self.assertNotIn('hidden-value', json.dumps(mode))
