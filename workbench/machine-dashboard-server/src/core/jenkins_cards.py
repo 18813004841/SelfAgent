@@ -170,6 +170,9 @@ def save(body):
     name, aliases, modes = (body.get(k) for k in ('name', 'aliases', 'modes'))
     if not isinstance(name, str) or not name.strip() or not isinstance(aliases, str):
         raise ValueError('请填写卡片名称和有效别名')
+    group = body.get('group', '')
+    if not isinstance(group, str) or len(group.strip()) > 64 or '\n' in group or '\r' in group:
+        raise ValueError('卡片分组须为不超过 64 个字符的单行文本')
     if not isinstance(modes, dict) or not modes or set(modes) - {'test', 'release'}:
         raise ValueError('请至少录入一种打包模式')
     cleaned = {}
@@ -181,7 +184,7 @@ def save(body):
         cleaned[key] = validate(mode, {f['name']: f.get('value') for f in mode['fields']})
     if body.get('id') and (not isinstance(body['id'], str) or type(body.get('revision')) is not int):
         raise ValueError('卡片版本无效')
-    payload = json.dumps(dict(aliases=aliases, modes=cleaned), ensure_ascii=False)
+    payload = json.dumps(dict(aliases=aliases, group=group.strip(), modes=cleaned), ensure_ascii=False)
     try:
         with closing(storage.connect()) as db, db:
             if body.get('id'):
