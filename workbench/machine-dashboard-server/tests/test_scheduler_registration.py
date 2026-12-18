@@ -145,6 +145,23 @@ class SchedulerRegistrationTest(unittest.TestCase):
             scheduler.run_due(sid)
             execute.assert_called_once_with(sid)
 
+    def test_manual_pause_and_crash_recovery(self):
+        from process_manager import ProcessStatus
+        manager = Mock()
+        server = SimpleNamespace(PROCESS_MANAGER=manager, PID_PATH=self.root / 'scheduler.pid')
+        server.PID_PATH.write_text("123")
+        manager.running_pid.return_value = None
+        self.view.stop_scheduler(server)
+        manager.status.return_value = ProcessStatus.STOPPED
+        self.view.recover_failed(server)
+        manager.start.assert_not_called()
+        self.assertFalse(self.view.scheduler_status(server)["running"])
+        manager.status.return_value = ProcessStatus.FAILED
+        manager.running_pid.side_effect = [None, 456, 456]
+        self.view.recover_failed(server)
+        manager.start.assert_called_once_with("scheduler")
+        self.assertTrue(self.view.scheduler_status(server)["waiting"])
+
     def test_start_is_idempotent(self):
         server = SimpleNamespace(PROCESS_MANAGER=Mock(), PID_PATH=self.root / 'scheduler.pid')
         server.PROCESS_MANAGER.running_pid.side_effect = [None, 123, 123]

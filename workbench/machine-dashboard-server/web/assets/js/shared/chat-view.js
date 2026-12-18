@@ -6,7 +6,49 @@ export function createChatView({log, history = log, form, input, sendButton, sta
   let previous = [];
   const following = () => history.scrollHeight - history.scrollTop - history.clientHeight < 32;
 
-  function bubble({role, text, summary, className}) {
+  function openImage(src, alt) {
+    if (!src?.startsWith("data:image/")) return;
+    const dialog = document.createElement("dialog");
+    dialog.className = "chat-image-lightbox";
+    const image = document.createElement("img");
+    image.src = src;
+    image.alt = alt || "对话图片";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "chat-image-lightbox-close";
+    close.setAttribute("aria-label", "关闭图片预览");
+    close.textContent = "×";
+    close.onclick = () => dialog.close();
+    dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+    dialog.onclose = () => dialog.remove();
+    dialog.append(image, close);
+    document.body.append(dialog);
+    if (dialog.showModal) dialog.showModal();
+    else dialog.hidden = false;
+  }
+
+  function images(values) {
+    if (!Array.isArray(values)) return null;
+    const valid = values.filter(value => typeof value === "string" && value.startsWith("data:image/"));
+    if (!valid.length) return null;
+    const gallery = document.createElement("div");
+    gallery.className = "chat-message-images";
+    valid.forEach((src, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "chat-message-image";
+      button.title = "点击放大图片";
+      const image = document.createElement("img");
+      image.src = src;
+      image.alt = `对话图片 ${index + 1}`;
+      button.append(image);
+      button.onclick = () => openImage(src, image.alt);
+      gallery.append(button);
+    });
+    return gallery;
+  }
+
+  function bubble({role, text, summary, className, images: imageValues}) {
     const user = role === "user";
     const node = document.createElement(inline ? "span" : "div");
     node.className = className || (inline ? (user ? "chat-user" : "") : "chat-bubble " + (user ? "user" : "assistant"));
@@ -16,7 +58,11 @@ export function createChatView({log, history = log, form, input, sendButton, sta
       heading.textContent = summary;
       details.append(heading, document.createTextNode(text || ""));
       node.append(details);
-    } else node.textContent = text || "";
+    } else {
+      if (text) node.textContent = text;
+      const gallery = images(imageValues);
+      if (gallery) node.append(gallery);
+    }
     return node;
   }
 

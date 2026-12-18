@@ -1,4 +1,8 @@
 import time
+import sys
+from threading import Event, Thread
+from contextlib import ExitStack
+from core.process_lock import process_lock
 import os
 from datetime import datetime
 # The scheduler is a separate process and cannot rely on server.py having
@@ -7,6 +11,7 @@ os.environ.setdefault("LOCAL_WORKBENCH_START_TIMESTAMP", datetime.now().strftime
 from concurrent.futures import ThreadPoolExecutor
 _POOL = ThreadPoolExecutor(max_workers=3)
 _PENDING = {}
+_STOP = Event()
 from schedulers.base import SchedulerBase
 from core.storage import decode_schedule, PID_PATH
 from core.repositories import ScheduleRepository
@@ -46,7 +51,7 @@ def run_due(schedule_id):
     # 在线程真正获得执行名额后复查，排队期间用户可能已经改时或删除。
     task = decode_schedule(SCHEDULES.get(schedule_id))
     now = time.time()
-    if not task or not task["enabled"] or (task["next_run"] or 0) > now:
+    if _STOP.is_set() or not task or not task["enabled"] or (task["next_run"] or 0) > now:
         return
     nxt = next_run_at(task, now)
     if not SCHEDULES.advance_due(schedule_id, task["next_run"], nxt):
@@ -74,22 +79,30 @@ def poll_due():
                 from intelligent_maintenance.incidents import report_exception
                 report_exception("scheduler", exc)
     for sid in SCHEDULES.due_ids(time.time()):
+        if _STOP.is_set():
+            break
         if sid not in _PENDING:
             _PENDING[sid] = _POOL.submit(run_due, sid)
 
 
 def due_loop(interval=5):
     logger.info("调度循环启动 interval=%s秒", interval)
-    while True:
+    while not _STOP.is_set():
         try:
             poll_due()
         except Exception:
             logger.exception("scheduler.poll.failed")
-        time.sleep(interval)
+        _STOP.wait(interval)
 
 
-if __name__ == '__main__':
-    PID_PATH.parent.mkdir(parents=True, exist_ok=True)
+def watch_server():
+    try:
+        os.read(0, 1)
+    finally:
+        _STOP.set()
+
+
+def serve():
     PID_PATH.write_text(str(os.getpid()), encoding='utf-8')
     # 记录启动进程，便于确认后台调度器实例。
     logger.info("调度器已启动 script=%s pid=%s pid_file=%s", __file__, os.getpid(), PID_PATH)
@@ -104,6 +117,34 @@ if __name__ == '__main__':
         logger.exception("调度器发生未处理异常并退出")
         raise
     finally:
+        _STOP.set()
+        logger.info("scheduler.draining pending=%s", len(_PENDING))
+        _POOL.shutdown(wait=True, cancel_futures=True)
         PID_PATH.unlink(missing_ok=True)
         logger.info("调度器已退出")
 
+
+
+def main(managed):
+    if managed:
+        Thread(target=watch_server, daemon=True, name="scheduler-parent").start()
+    with ExitStack() as stack:
+        waiting = False
+        while not _STOP.is_set():
+            try:
+                stack.enter_context(process_lock(PID_PATH.with_suffix(".lock")))
+            except BlockingIOError:
+                if not waiting:
+                    logger.info("scheduler.lock.busy managed=%s", managed)
+                    waiting = True
+                if not managed:
+                    return
+                _STOP.wait(1)
+            else:
+                if not _STOP.is_set():
+                    serve()
+                return
+
+
+if __name__ == "__main__":
+    main("--managed" in sys.argv)

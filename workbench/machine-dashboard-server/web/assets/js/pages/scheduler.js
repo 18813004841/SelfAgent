@@ -168,7 +168,7 @@ export async function mount(root, _query, { canEditScheduleTime = false } = {}) 
   async function updateStatus() {
     try {
       const result = await request(page, "/api/scheduler/status");
-      state.textContent = result.running ? "运行中" : "已停止";
+      state.textContent = result.waiting ? "启动中，等待调度权" : result.running ? "运行中" : "已停止";
       state.dataset.state = result.running ? "running" : "stopped";
     } catch {
       state.textContent = "状态未知";

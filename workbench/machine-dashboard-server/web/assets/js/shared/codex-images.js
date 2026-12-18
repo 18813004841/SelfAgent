@@ -135,9 +135,46 @@ export function imageComposer(input, {anchor = input, textOnly = false} = {}) {
 
   pick.onclick = () => { if (!blocked()) picker.click(); };
   picker.onchange = () => { add(picker.files); picker.value = ""; };
+  function normalizeClipboardImage(file) {
+    // Windows screenshots can arrive as BMP/DIB data even when the browser
+    // exposes a generic image MIME type. Decode and re-encode clipboard
+    // images so the server always receives a real PNG payload.
+    if (!file?.type?.startsWith("image/") || typeof createImageBitmap !== "function") return file;
+    return (async () => {
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(file);
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("canvas unavailable");
+        context.drawImage(bitmap, 0, 0);
+        const blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("PNG conversion failed")), "image/png"));
+        return new File([blob], "clipboard.png", {type: "image/png"});
+      } catch {
+        // Let the normal attachment validation show the existing readable error.
+        return file;
+      } finally {
+        bitmap?.close?.();
+      }
+    })();
+  }
+
   input.onpaste = event => {
-    const files = event.clipboardData?.files;
-    if (files?.length) { event.preventDefault(); add(files); }
+    const clipboard = event.clipboardData;
+    const files = clipboard?.files?.length
+      ? Array.from(clipboard.files)
+      : Array.from(clipboard?.items || [])
+          .filter(item => item.kind === "file")
+          .map(item => item.getAsFile?.())
+          .filter(Boolean);
+    if (files.length) {
+      event.preventDefault();
+      const normalized = files.map(normalizeClipboardImage);
+      if (normalized.some(value => value?.then)) return Promise.all(normalized).then(add);
+      add(normalized);
+    }
   };
   const draggingFiles = event => event.dataTransfer?.files?.length ||
     Array.from(event.dataTransfer?.types || []).includes("Files");

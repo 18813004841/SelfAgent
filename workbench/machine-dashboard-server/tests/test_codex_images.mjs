@@ -106,6 +106,37 @@ choose.files = [textFile("中😀文")];
 choose.onchange();
 assert.equal(local.read(), null);
 assert.match(list.children[0].title, /2.*字符/);
+
+// Clipboard images with a Windows BMP/DIB MIME are normalized to PNG before upload.
+const originalCreateElement = document.createElement;
+const originalCreateImageBitmap = globalThis.createImageBitmap;
+const originalFileReader = globalThis.FileReader;
+document.createElement = tag => tag === "canvas" ? {
+  width: 0, height: 0,
+  getContext() { return {drawImage() {}}; },
+  toBlob(callback) { callback(new Blob(["png"], {type: "image/png"})); },
+} : originalCreateElement(tag);
+globalThis.createImageBitmap = async () => ({width: 1, height: 1, close() {}});
+globalThis.FileReader = class {
+  readAsDataURL(file) {
+    this.result = file.url || "data:image/png;base64,Y29udmVydGVk";
+    this.onloadend();
+  }
+};
+const clipboardInput = element();
+const clipboardComposer = imageComposer(clipboardInput);
+clipboardComposer.select("clipboard");
+const pasteResult = clipboardInput.onpaste({
+  clipboardData: {files: [{name: "Screenshot", type: "image/bmp", size: 3}]},
+  preventDefault() {},
+});
+assert.ok(pasteResult instanceof Promise);
+await pasteResult;
+assert.deepEqual(clipboardComposer.read().images, ["data:image/png;base64,Y29udmVydGVk"]);
+document.createElement = originalCreateElement;
+globalThis.createImageBitmap = originalCreateImageBitmap;
+globalThis.FileReader = originalFileReader;
+
 configureAttachmentLimits(null);
 const unavailable = element();
 const disabled = imageComposer(unavailable);

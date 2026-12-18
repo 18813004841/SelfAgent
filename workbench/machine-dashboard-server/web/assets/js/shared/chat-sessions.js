@@ -4,6 +4,7 @@ import {createSessionView} from "./chat-session-view.js";
 // A list may contain complete sessions (streaming) or summaries with a separate read(id).
 export async function mountChatSessions(root, scope, options, api) {
   let items = [], active, busy = true, revision = 0;
+  const localImages = new Map();
   const view = createSessionView(root, scope, options, {
     select: id => !busy && select(id),
     create: () => change(async () => {
@@ -21,6 +22,7 @@ export async function mountChatSessions(root, scope, options, api) {
       items = items.filter(item => item.id !== id);
       await select(items[0]?.id);
       view.forget(id);
+      localImages.delete(id);
     }),
   });
 
@@ -30,6 +32,11 @@ export async function mountChatSessions(root, scope, options, api) {
       const session = active;
       const notify = () => { if (active === session) draw(); };
       if (await api.send(session, draft, notify) === false) return false;
+      if (draft.images?.length) {
+        const queue = localImages.get(id) || [];
+        queue.push(draft.images.slice());
+        localImages.set(id, queue);
+      }
       if (api.read && active?.id === id) {
         active.running = true;
         await watchSession(id);
@@ -55,11 +62,21 @@ export async function mountChatSessions(root, scope, options, api) {
   function draw() {
     view.sessions(items, active?.id);
     view.heading(active?.title || options.emptyTitle);
-    const messages = active?.messages || [];
+    const messages = decorateImages(active?.messages || [], active?.id);
     view.render(active && !messages.length && options.greeting
       ? [{role: "assistant", text: options.greeting}] : messages);
     view.setStatus(!active ? options.emptyStatus : !active.messages ? "正在加载会话…" : active.status || "");
     update();
+  }
+
+  function decorateImages(messages, id) {
+    const queue = localImages.get(id);
+    if (!queue?.length) return messages;
+    let imageIndex = 0;
+    return messages.map(message => {
+      if (message.role !== "user" || imageIndex >= queue.length || !/\[图片 × \d+\]/.test(message.text || "")) return message;
+      return {...message, images: queue[imageIndex++]};
+    });
   }
 
   async function change(work) {

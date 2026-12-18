@@ -17,6 +17,7 @@ import traceback
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from threading import Event, Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime
 
@@ -344,8 +345,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(409, {"ok": False, "code": "client_local_only", "error": "Client storage requires the local agent"}); return
             if path == "/api/scheduler/start":
                 OPERATION_LOG.info("api.scheduler.start")
-                handle = PROCESS_MANAGER.start("scheduler")
-                self.send_json(200, {"ok": True, "pid": handle.pid}); return
+                from view.scheduler_view import ensure_running
+                self.send_json(200, {"ok": True, "pid": ensure_running(sys.modules[__name__])}); return
             if path == "/api/central-server/start":
                 OPERATION_LOG.info("api.central_server.start")
                 MACHINE_CONTROL_ROOT.mkdir(parents=True, exist_ok=True)
@@ -368,7 +369,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ok": True}); return
             if path == "/api/scheduler/stop":
                 OPERATION_LOG.info("api.scheduler.stop")
-                PROCESS_MANAGER.stop("scheduler")
+                from view.scheduler_view import stop_scheduler
+                stop_scheduler(sys.modules[__name__])
                 self.send_json(200, {"ok": True}); return
             if path == "/api/openai-agent/start":
                 OPERATION_LOG.info("api.openai_agent.start")
@@ -518,15 +520,33 @@ def main():
     logger.debug("调试日志已开启")
     from intelligent_maintenance.service import start_worker
     start_worker()
-    from view.scheduler_view import ensure_running
-    try:
-        if ScheduleRepository().has_enabled_tasks():
-            ensure_running(sys.modules[__name__])
-    except Exception:
-        logger.exception("scheduler.autostart.failed")
+    from view.scheduler_view import ensure_running, recover_failed, stop_scheduler
+    module = sys.modules[__name__]
+    stopped = Event()
+
+    def supervise():
+        while not stopped.wait(15):
+            try:
+                recover_failed(module)
+            except Exception:
+                logger.exception("scheduler.recovery.failed")
+
+    # Bind first so a second server that fails to bind cannot start a scheduler.
     with ThreadingHTTPServer((HOST, PORT), Handler) as server:
-        OPERATION_LOG.info("[feature=machine-dashboard] server.started url=http://%s:%s host_scope=%s", HOST, PORT, "lan" if HOST in {"0.0.0.0", "::"} else "local")
-        server.serve_forever()
+        try:
+            if ScheduleRepository().has_enabled_tasks():
+                ensure_running(module)
+        except Exception:
+            logger.exception("scheduler.autostart.failed")
+        monitor = Thread(target=supervise, name="scheduler-monitor", daemon=True)
+        monitor.start()
+        try:
+            OPERATION_LOG.info("[feature=machine-dashboard] server.started url=http://%s:%s host_scope=%s", HOST, PORT, "lan" if HOST in {"0.0.0.0", "::"} else "local")
+            server.serve_forever()
+        finally:
+            stopped.set()
+            monitor.join()
+            stop_scheduler(module)
 
 
 if __name__ == "__main__":

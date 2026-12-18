@@ -1,5 +1,5 @@
 """Restart the two server-side workbench processes from an independent process."""
-from contextlib import contextmanager
+from core.process_lock import process_lock
 from datetime import datetime
 import json
 import os
@@ -50,20 +50,8 @@ def write_state(request_id, phase, **fields):
     temporary.replace(path)
 
 
-@contextmanager
 def restart_lock():
-    path = state_path().with_suffix(".lock")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as handle:
-        if os.name == "nt":
-            import msvcrt
-
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
+    return process_lock(state_path().with_suffix(".lock"))
 
 
 def spawn(command, **kwargs):

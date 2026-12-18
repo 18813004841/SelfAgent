@@ -1485,6 +1485,13 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .chat-bubble strong { color:var(--color-primary); }
 .chat-bubble:last-child { margin-bottom:0; }
 .chat-bubble summary { cursor:pointer; }
+.chat-message-images { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.chat-message-image { display:block; padding:0; border:1px solid var(--color-border); border-radius:8px; overflow:hidden; background:var(--color-surface); cursor:zoom-in; }
+.chat-message-image img { display:block; width:160px; max-width:min(42vw, 320px); max-height:220px; object-fit:contain; }
+.chat-image-lightbox { position:fixed; inset:0; width:100vw; height:100vh; max-width:none; max-height:none; padding:40px; border:0; background:rgb(0 0 0 / .78); }
+.chat-image-lightbox::backdrop { background:rgb(0 0 0 / .78); }
+.chat-image-lightbox img { display:block; width:auto; height:auto; max-width:calc(100vw - 80px); max-height:calc(100vh - 80px); margin:auto; object-fit:contain; }
+.chat-image-lightbox-close { position:absolute; top:12px; right:16px; width:36px; height:36px; padding:0; border:0; border-radius:50%; background:#fff; color:#222; font-size:28px; line-height:1; cursor:pointer; }
 .chat-composer { align-items:flex-end; flex-wrap:wrap; }
 .chat-composer > :is(input:not([type=file]),textarea,.codex-prompt-wrap) { flex:1 1 160px; min-width:0; }
 .chat-composer .codex-prompt-wrap { flex-basis:240px; }

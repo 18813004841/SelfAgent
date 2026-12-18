@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from process_manager.contracts import ManagedProcess, ProcessHandle
@@ -22,7 +23,11 @@ class SchedulerLauncher(ManagedProcess):
         kwargs = {"cwd": str(self.script.parent.parent), "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
         if os.name == "nt":
             kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-        proc = subprocess.Popen([sys.executable, str(self.script)], **kwargs)
+        else:
+            kwargs["start_new_session"] = True
+        # The server owns the only writer. Even a forced server exit signals EOF.
+        proc = subprocess.Popen([sys.executable, str(self.script), "--managed"],
+                                stdin=subprocess.PIPE, **kwargs)
         self._process = proc
         self.logger.info("launcher.scheduler.start.end pid=%s", proc.pid)
         return ProcessHandle(proc.pid, 0)
@@ -34,15 +39,10 @@ class SchedulerLauncher(ManagedProcess):
         proc = self._process
         if not pid or proc is None or proc.pid != pid:
             return
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
+        proc.stdin.close()
         self._process = None
-        self.pid_file.unlink(missing_ok=True)
+        # The child retains its lock until active tasks finish.
+        threading.Thread(target=proc.wait, daemon=True, name="scheduler-reaper").start()
         self.logger.info("launcher.scheduler.stop.end pid=%s", pid)
 
     def is_running(self, handle: ProcessHandle | None = None) -> bool:

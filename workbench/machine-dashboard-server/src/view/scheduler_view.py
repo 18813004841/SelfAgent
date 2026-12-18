@@ -1,23 +1,40 @@
-from threading import Lock
+from threading import RLock
+from process_manager import ProcessStatus
 from . import router
 from .logging import get_logger
 
 DEBUG_LOG_DIR = "scheduler"
 logger = get_logger('scheduler', DEBUG_LOG_DIR)
 
-_service_lock = Lock()
+_service_lock = RLock()
 
 
 def running_pid(server):
-    # 优先使用启动器持有的子进程，Windows 下 tasklist 可能不可用。
-    managed_pid = server.PROCESS_MANAGER.running_pid("scheduler")
-    if managed_pid:
-        return managed_pid
-    try:
-        pid = int(server.PID_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return pid if pid > 0 and server.process_exists(pid) else None
+    return server.PROCESS_MANAGER.running_pid("scheduler")
+
+
+def stop_scheduler(server):
+    with _service_lock:
+        server.PROCESS_MANAGER.stop("scheduler")
+
+
+def recover_failed(server):
+    # 与手动启停串行。用户暂停会设置 STOPPED，只有异常退出才恢复。
+    with _service_lock:
+        if server.PROCESS_MANAGER.status("scheduler") is ProcessStatus.FAILED:
+            logger.warning("scheduler.restarting")
+            ensure_running(server)
+
+
+def scheduler_status(server):
+    with _service_lock:
+        pid = running_pid(server)
+        try:
+            owner = int(server.PID_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            owner = None
+        return {"ok": True, "service": "scheduler", "mode": "separate-process",
+                "running": bool(pid), "pid": pid, "waiting": bool(pid and pid != owner)}
 
 
 def ensure_running(server):
@@ -50,9 +67,7 @@ def handle(ctx):
     server = sys.modules.get("server") or sys.modules["__main__"]
     from schedulers.scheduler_controller import SchedulerController
     if ctx.path == "/api/scheduler/status":
-        pid = running_pid(server)
-        running = bool(pid)
-        ctx.request.send_json(200, {"ok": True, "service": "scheduler", "mode": "separate-process", "running": running, "pid": pid})
+        ctx.request.send_json(200, scheduler_status(server))
     elif ctx.path == "/api/scheduler-tasks/types":
         ctx.request.send_json(200, {"ok": True, "types": SchedulerController().types()})
     elif ctx.path == "/api/scheduler-tasks":
@@ -75,10 +90,7 @@ def handle(ctx):
     elif ctx.path == "/api/scheduler/start":
         ctx.request.send_json(200, {"ok": True, "pid": ensure_running(server)})
     elif ctx.path == "/api/scheduler/stop":
-        with _service_lock:
-            server.PROCESS_MANAGER.stop("scheduler")
-            if running_pid(server):
-                raise RuntimeError("调度器由其他进程启动，请在原进程中关闭")
+        stop_scheduler(server)
         ctx.request.send_json(200, {"ok": True})
     return True
 
