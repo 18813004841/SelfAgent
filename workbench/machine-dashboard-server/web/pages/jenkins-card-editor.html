@@ -10,6 +10,8 @@
       <div class="bc-grid">
         <label>卡片名称<input id="ce-name" required placeholder="37包"></label>
         <label>别名（逗号分隔）<input id="ce-aliases" placeholder="37渠道，三七包"></label>
+        <label>分组（可选）<input id="ce-group" list="ce-groups" maxlength="64" placeholder="选择已有分组或输入新分组"></label>
+        <datalist id="ce-groups"></datalist>
       </div>
     </section>
     <section class="card">
@@ -18,6 +20,7 @@
       <div class="bc-row">
         <input id="ce-url" aria-label="Jenkins 构建地址" placeholder="粘贴 Jenkins 历史构建或任务地址">
         <button type="button" id="ce-import">录入</button>
+        <button type="button" id="ce-clear" disabled>清空</button>
       </div>
       <p class="muted" id="ce-note"></p>
     </section>

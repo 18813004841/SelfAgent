@@ -38,7 +38,12 @@ export async function mount(root, params) {
     } finally {
       controls.forEach(node => { node.disabled = false; });
       busy = false;
+      updateClear();
     }
+  }
+
+  function updateClear() {
+    get("clear").disabled = busy || (!card?.modes[mode] && !url.value);
   }
 
   function updateCount() {
@@ -55,6 +60,7 @@ export async function mount(root, params) {
       return tab;
     }));
     url.value = drafts[mode] ?? current?.url ?? "";
+    updateClear();
     get("note").textContent = current ? "重新录入会替换当前模式的参数。" +
       (current.skipped.length ? " 已跳过敏感或不支持的参数：" + current.skipped.join("、") : "")
       : "测试包和正式包分别录入，至少配置一种模式。";
@@ -74,6 +80,16 @@ export async function mount(root, params) {
   url.oninput = () => {
     if (url.value.trim() === (card.modes[mode]?.url || "")) delete drafts[mode];
     else drafts[mode] = url.value;
+    updateClear();
+  };
+  get("clear").onclick = () => {
+    if (card.modes[mode] && !window.confirm("清空" + labels[mode] + "的构建地址和全部参数？保存卡片后生效。")) return;
+    delete drafts[mode];
+    delete card.modes[mode];
+    dirty = true;
+    status.textContent = "";
+    render();
+    url.focus();
   };
   get("import").onclick = () => {
     if (!url.value.trim()) return url.focus();
@@ -97,6 +113,7 @@ export async function mount(root, params) {
     }
     card.name = get("name").value.trim();
     card.aliases = get("aliases").value;
+    card.group = get("group").value.trim();
     request("/save", card, () => {
       dirty = false;
       document.querySelector("#page-back").click();
@@ -109,6 +126,9 @@ export async function mount(root, params) {
     get("title").textContent = id ? "编辑卡片" : "新建卡片";
     get("name").value = card.name;
     get("aliases").value = card.aliases;
+    get("group").value = card.group || "";
+    const names = new Set(data.cards.map(item => item.group).filter(Boolean));
+    get("groups").replaceChildren(...Array.from(names, name => new Option(name, name)));
     form.hidden = false;
     render();
     get("name").focus();
