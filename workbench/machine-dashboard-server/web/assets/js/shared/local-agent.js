@@ -2,7 +2,10 @@ export const LOCAL_AGENT_ORIGIN = "http://127.0.0.1:18991";
 export async function localApi(path, options = {}) {
   let response;
   try { response = await fetch(LOCAL_AGENT_ORIGIN + path, { cache: "no-store", ...options }); }
-  catch (error) { if (error.name === "AbortError") throw error; const e = new Error("本机本地接入服务未启动，请运行 machine-dashboard-client 的 local_agent"); e.cause = error; throw e; }
+  catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error("浏览器无法连接本机 Local Agent，请检查服务状态和浏览器的本地网络权限。",{cause:error});
+  }
   const data = await response.json();
   if (!response.ok || data.ok === false) {
     const mismatch = data.error === "untrusted dashboard origin" && data.configured_dashboard_url

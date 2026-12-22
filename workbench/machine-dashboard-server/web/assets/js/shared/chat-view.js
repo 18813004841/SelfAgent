@@ -1,7 +1,24 @@
+import {parseChatCard, createChatCard} from "./chat-cards.js";
+
 // The host supplies the surrounding layout and any optional image picker.
 export function createChatView({log, history = log, form, input, sendButton, status, attachments, inline = false}) {
   const button = sendButton || form?.querySelector("button[type=submit]");
   const drafts = new Map();
+  const cards = new Map();
+  let submitCard, currentKey;
+  function request(spec, identity) {
+    const key = currentKey();
+    if (cards.get(key)?.identity === identity) return cards.get(key).node;
+    const node = createChatCard(spec, async ({accept, answers, upload}) => {
+      if (!log.contains(node) || currentKey() !== key || input.disabled || button?.disabled) return false;
+      const label = spec.confirm ? (accept ? "上一项操作 · 已确认" : "上一项操作 · 已拒绝") : "表单 · 已提交 " + JSON.stringify(answers);
+      const accepted = await submitCard({message:label, label, images:upload?.images || [], files:upload?.files || [], card:true}, key);
+      if (accepted && cards.get(key)?.node === node) cards.delete(key);
+      return accepted;
+    }, attachments);
+    cards.set(key,{identity,node});
+    return node;
+  }
   let owner, rendered;
   let previous = [];
   const following = () => history.scrollHeight - history.scrollTop - history.clientHeight < 32;
@@ -95,12 +112,17 @@ export function createChatView({log, history = log, form, input, sendButton, sta
     const follow = force || rendered === undefined || following();
     // Retain earlier bubbles (including expanded details) as new events arrive.
     previous = messages.map((message, index) => {
-      const signature = JSON.stringify(message);
+      const active = index === messages.length - 1;
+      const spec = submitCard && message.role === "assistant" && !inline &&
+        parseChatCard(message.cardText ?? message.text);
+      const signature = JSON.stringify(message) + (spec && active ? JSON.stringify([index,messages[index-1]?.text]) : "");
       if (!force && previous[index]?.signature === signature) return previous[index];
       const nodes = [];
       if (message.role === "user") nodes.push(bubble(message));
       if (message.progress?.length) nodes.push(trace(message.progress));
-      if (message.role !== "user" && (message.text || !message.progress?.length)) nodes.push(bubble(message));
+      if (spec && (!spec.fields.some(f => f.type === "file") || attachments?.forCard)) {
+        nodes.push(active ? request(spec, signature) : bubble({text:spec.title + " · 已结束"}));
+      } else if (message.role !== "user" && (message.text || !message.progress?.length)) nodes.push(bubble(message));
       return {signature, nodes};
     });
     log.replaceChildren(...previous.flatMap(entry => entry.nodes));
@@ -119,11 +141,14 @@ export function createChatView({log, history = log, form, input, sendButton, sta
   }
 
   function forget(key) {
+    cards.delete(key);
     drafts.delete(key);
     attachments?.forget(key);
   }
 
   function bind(controller, getKey = () => owner ?? "default") {
+    currentKey = getKey;
+    submitCard = (draft,key) => controller.submit(draft,key);
     const submit = async event => {
       event.preventDefault();
       if (input.disabled || button?.disabled) return;

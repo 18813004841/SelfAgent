@@ -1,6 +1,6 @@
 # 工作台客户机 Local Agent
 
-当前版本为 `1.1.1`。包内 `VERSION` 记录版本，工作台设置页显示本机版本与服务端版本，并提供对应版本下载入口。升级时在旧客户端目录执行 `update-client.ps1 -PackagePath <新版ZIP> -DashboardUrl <工作台地址> -Start`；升级器会停止旧 Local Agent、保留旧目录为 `.previous`，失败时恢复旧目录。用户配置和数据目录位于 `%LOCALAPPDATA%\LocalWorkbench`，不会随包覆盖。
+当前版本为 `1.1.4`。包内 `VERSION` 记录版本，工作台设置页显示本机版本与服务端版本，并提供对应版本下载入口。升级时在旧客户端目录执行 `update-client.ps1 -PackagePath <新版ZIP> -DashboardUrl <工作台地址> -Start`；升级器会停止旧 Local Agent、保留旧目录为 `.previous`，失败时恢复旧目录。用户配置和数据目录位于 `%LOCALAPPDATA%\LocalWorkbench`，不会随包覆盖。
 
 本项目运行在浏览工作台的客户机上，只监听 `127.0.0.1:18991`。中央客户端、本地 Codex、设置页的本地目录由它管理；中央服务、调度和其他业务留在服务端。它是工作台项目内的独立运行单元。
 
@@ -24,7 +24,7 @@ macOS 用户可双击 `start-local-agent.command` 一键启动；首次运行会
 
 从 Safari 下载后首次运行若出现“来自互联网”或“没有正确的访问权限”，请先按包内 `MACOS-INSTALL.md` 执行一次 `xattr -dr com.apple.quarantine .` 和 `chmod +x`。这是 macOS 下载隔离机制，无法由 Windows 在 ZIP 中预先清除。
 
-同一台电脑只能运行一个 `18991` Agent。若服务器地址改变，先停止旧 Agent，再执行初始化脚本或设置 `WORKBENCH_DASHBOARD_URL` 后重新启动；否则页面会显示来源不可信或端口已占用。
+同一台电脑只能运行一个 `18991` Agent。重复启动时会检查本机健康接口，确认服务正常后保留原进程并成功退出，不切换版本或修改工作台地址。无法确认时仍提示端口或权限错误。若服务器地址改变，先停止旧 Agent，再执行初始化脚本或设置 `WORKBENCH_DASHBOARD_URL` 后重新启动；否则页面会显示来源不可信或端口已占用。
 
 可使用 `powershell -ExecutionPolicy Bypass -File .\stop-local-agent.ps1` 停止本机 Agent。脚本会核对 PID 对应的命令行和端口，无法确认归属时拒绝操作。
 

@@ -17,7 +17,7 @@ const sendSchema={
  type:'object',properties:{text:{type:'string'},...attachmentProperties},required:['text'],additionalProperties:false,
 };
 const tools=[{icons:[{src:icon,mimeType:'image/png',sizes:['256x256']}],name:'open_workbench',title:'SelfAgent 插件',description:'打开插件主界面。',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true},_meta:{ui:{resourceUri:URI},'openai/ui':{entrypoints:[{type:'global'}]}}},...['plugin_info','plugin_check_updates','plugin_install_update','plugin_restart','analysis_project','analysis_choose_project','analysis_start','analysis_send','analysis_poll','analysis_stop','analysis_pause','analysis_respond'].map(name=>({name,description:{plugin_info:'读取当前版本',plugin_check_updates:'检查插件更新',plugin_install_update:'安装插件更新',plugin_restart:'重启 Codex 桌面端',analysis_project:'检查或绑定分析工程',analysis_choose_project:'选择并绑定工程目录',analysis_start:'创建分析会话',analysis_send:'发送消息',analysis_poll:'读取会话事件',analysis_stop:'停止会话',analysis_pause:'暂停当前回复',analysis_respond:'处理会话请求'}[name],inputSchema:name==='analysis_respond'?{type:'object',properties:{id:{type:['string','integer']},decision:{type:'string'},answers:{type:'object'}},required:['id'],additionalProperties:false}:name==='analysis_send'?sendSchema:name==='analysis_poll'?{type:'object',properties:{after:{type:'integer',minimum:0}},additionalProperties:false}:name==='analysis_project'?{type:'object',properties:{root:{type:'string'}},additionalProperties:false}:{type:'object',properties:{},additionalProperties:false},_meta:appOnly}))];
-const frontendActions=['start','send','poll','stop','pause'];
+const frontendActions=['start','send','poll','stop','pause','respond'];
 for(const action of frontendActions){
  const template=tools.find(tool=>tool.name==='analysis_'+action);
  tools.push({...template,name:'frontend_'+action,description:'前端开发助手：'+template.description});
@@ -73,6 +73,74 @@ tools.push({
  inputSchema:{type:'object',properties:{choose:{type:'boolean'}},additionalProperties:false},
  _meta:appOnly,
 });
+const gameTest = require('./features/game-test');
+const gameChat = new Session();
+for(const action of frontendActions){
+ const template=tools.find(tool=>tool.name==='analysis_'+action);
+ tools.push({...template,name:'game_'+action,description:'游戏测试对话：'+action});
+}
+const assistant=new Session();
+const {DirectGM}=require('./features/direct-gm');
+assistant.gm=new DirectGM();
+for(const action of frontendActions){
+ const template=tools.find(tool=>tool.name==='analysis_'+action);
+ tools.push({...template,name:'assistant_'+action,description:'超级助手：'+action});
+}
+tools.push({
+ name:'assistant_gm',description:'K1 GM 直连 PhpRay 与选服，仅限插件界面',_meta:appOnly,
+ inputSchema:{type:'object',properties:{action:{type:'string',enum:['state','login','offline','sync','select','logout']},
+  url:{type:'string'},allowHttp:{type:'boolean'},username:{type:'string'},password:{type:'string'},environment:{type:'string'}},required:['action'],additionalProperties:false}
+});
+tools.push({name:'assistant_health',description:'只读检查超级助手工具依赖',_meta:appOnly,
+ inputSchema:{type:'object',properties:{},additionalProperties:false}});
+async function assistantConversation(name,args){
+ switch(name){
+  case 'assistant_health':return require('./features/assistant-health').health(assistant);
+  case 'assistant_gm':{
+   if(args.action!=='state'&&assistant.turn)throw Error('请先结束当前回复再修改 GM 连接。');
+   return assistant.gm.configure(args);
+  }
+  case 'assistant_start':{
+   let binding;
+   try{binding=project.load();}
+   catch(error){assistant.event('activity','分析工程不可用，已跳过 Unity 工具。'+error.message);}
+   return assistant.start(binding?.root||require('node:os').tmpdir(),{assistant:true,project:binding});
+  }
+  case 'assistant_send':
+   if(assistant.gm.configuring)throw Error('请等待 GM 连接设置完成。');
+   return assistant.send(args.text,{images:args.images,files:args.files});
+  case 'assistant_poll':return assistant.poll(args.after);
+  case 'assistant_pause':return assistant.pause();
+  case 'assistant_stop':return assistant.stop();
+  case 'assistant_respond':return assistant.respond(args.id,args.decision,args.answers);
+  default:throw Error('未知助手操作');
+ }
+}
+async function gameConversation(name,args){
+ switch(name){
+  case 'game_start':return gameChat.start(require('node:os').tmpdir(),{game:true});
+  case 'game_send':{
+   const config=await gameTest.handle({action:'load'});
+   const context=config.root?'当前游戏测试配置（仅作参考）：'+JSON.stringify(config)+'\n':'';
+   return gameChat.send(context+args.text,{images:args.images,files:args.files});
+  }
+  case 'game_poll':return gameChat.poll(args.after);
+  case 'game_pause':return gameChat.pause();
+  case 'game_stop':return gameChat.stop();
+  case 'game_respond':return gameChat.respond(args.id,args.decision,args.answers);
+  default:throw Error('未知游戏对话操作');
+ }
+}
+tools.push({
+ name:'game_test',description:'游戏测试配置和 SendTask 命令行操作',
+ inputSchema:{type:'object',required:['action'],additionalProperties:false,properties:{
+  action:{type:'string',enum:['load','choose','servers','save','prepare','run','append','status','stop','memory','feedback','issue-report','open-report','copy-report']},
+  feedbackId:{type:'string',pattern:'^[a-f0-9]{24}$'},
+  resumeDraft:{type:'boolean'},confirmed:{type:'boolean'},text:{type:'string',maxLength:12000},account:{enum:['current','new'],type:'string'},mode:{enum:['current','list','custom'],type:'string'},
+  ...Object.fromEntries(Object.entries(gameTest.fields).map(([key,maxLength])=>[key,{type:'string',maxLength}]))
+ }},
+ _meta:appOnly,
+});
 let readingDocuments=false, choosingFrontendProject=false, documentImages=new Map();
 function startFrontend(){
  if(choosingFrontendProject)throw Error('请先完成工程选择。');
@@ -113,7 +181,16 @@ async function interpretDocuments(links){
  }finally{readingDocuments=false;}
 }
 const response=data=>({content:[{type:'text',text:JSON.stringify(data)}]});
-async function result(m){switch(m.method){case 'initialize':return {protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{},resources:{}},serverInfo:{name:'selfagent-plugin',version}};case 'ping':return {};case 'tools/list':return {tools};case 'resources/list':return {resources:[{uri:URI,name:'SelfAgent 插件',mimeType}]};case 'resources/read':if(m.params?.uri!==URI)throw {code:-32602,message:'Unknown resource'};return {contents:[{uri:URI,mimeType,text:fs.readFileSync(path.join(__dirname,'index.html'),'utf8')}]};case 'tools/call':{const name=m.params?.name;try{if(name==='open_workbench')return response({message:'插件主界面已准备就绪'});if(name==='plugin_info')return response({version});if(name?.startsWith('frontend_')){
+async function result(m){switch(m.method){case 'initialize':return {protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{},resources:{}},serverInfo:{name:'selfagent-plugin',version}};case 'ping':return {};case 'tools/list':return {tools};case 'resources/list':return {resources:[{uri:URI,name:'SelfAgent 插件',mimeType}]};case 'resources/read':if(m.params?.uri!==URI)throw {code:-32602,message:'Unknown resource'};return {contents:[{uri:URI,mimeType,text:fs.readFileSync(path.join(__dirname,'index.html'),'utf8')}]};case 'tools/call':{const name=m.params?.name;try{
+ if(name?.startsWith('assistant_'))return response(await assistantConversation(name,m.params.arguments||{}));
+ if(name==='game_test'){
+  const args=m.params.arguments,result=await gameTest.handle(args);
+  if(['load','run','memory'].includes(args.action)){
+   const config=result.config||result;
+   config.servers=require('./features/game-servers').servers(config.root);
+  }
+  return response(result);
+ }if(name?.startsWith('game_'))return response(await gameConversation(name,m.params.arguments||{}));if(name==='open_workbench')return response({message:'插件主界面已准备就绪'});if(name==='plugin_info')return response({version});if(name?.startsWith('frontend_')){
  const args=m.params?.arguments||{};
  switch(name){
   case 'frontend_start':return response(await startFrontend());
@@ -136,6 +213,7 @@ async function result(m){switch(m.method){case 'initialize':return {protocolVers
   }
   case 'frontend_document':return response(await interpretDocuments(args.links));
   case 'frontend_poll':return response(frontend.poll(args.after));
+  case 'frontend_respond':return response(frontend.respond(args.id,args.decision,args.answers));
   case 'frontend_stop':documentImages.clear();return response(await frontend.stop());
   case 'frontend_pause':return response(await frontend.pause());
  }
@@ -146,4 +224,5 @@ if(name==='analysis_send'){
 }
 if(name==='analysis_poll')return response(session.poll(m.params?.arguments?.after));if(name==='analysis_stop')return response(await session.stop());if(name==='analysis_pause')return response(await session.pause());if(name==='analysis_respond')return response(session.respond(m.params?.arguments?.id,m.params?.arguments?.decision,m.params?.arguments?.answers));if(name==='analysis_choose_project'){const selected=await picker.choose();return response(selected?{cancelled:false,project:project.save(selected)}:{cancelled:true});}if(name==='analysis_project')return response(m.params?.arguments?.root?project.save(m.params.arguments.root):project.load());if(name==='plugin_check_updates')return response(await update.check(version));if(name==='plugin_install_update')return response(await update.install(version));if(name==='plugin_restart')return response(await restart.restart());throw {code:-32602,message:'Unknown tool'};}catch(e){if(e.code===-32602)throw e;return {isError:true,content:[{type:'text',text:e.message||'操作失败'}]};}}default:throw {code:-32601,message:'Method not found'};}}
 readline.createInterface({input:process.stdin,crlfDelay:Infinity}).on('line',async line=>{let m;try{m=JSON.parse(line);if(m.id===undefined)return;process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:await result(m)})+'\n');}catch(e){if(m?.id!==undefined)process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,error:{code:e.code||-32603,message:e.message||'Internal error'}})+'\n');}});
-process.stdin.once('end',()=>Promise.all([session.stop(),frontend.stop()]).catch(e=>process.stderr.write(e.message+'\n')));
+process.stdin.once('end',()=>assistant.gm.close());
+process.stdin.once('end',()=>Promise.all([session.stop(),frontend.stop(),gameChat.stop(),assistant.stop()]).catch(e=>process.stderr.write(e.message+'\n')));

@@ -45,6 +45,9 @@ def verify_size_limits(client_root):
 
 def mock_codex():
     prompt = sys.stdin.buffer.read().decode("utf-8").replace("\r\n", "\n")
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from src.codex_tasks import CHAT_CARD_GUIDE
+    prompt = prompt.removeprefix(CHAT_CARD_GUIDE)
     boundary = prompt.startswith("limits")
     count = LIMITS["max_images"] if boundary else 1
     assert sys.argv[2::2] == ["--image"] * count
@@ -153,6 +156,33 @@ def main() -> None:
         proc = subprocess.Popen([sys.executable, "-m", "src.local_agent", "--port", str(port), "--dashboard-url", "http://10.0.76.228:18888", "--data-dir", str(root)], cwd=client_root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_ready(port)
+            pid_path = root / "run" / "local-agent.pid"
+            original_pid = pid_path.read_bytes()
+            duplicate = subprocess.run(proc.args, cwd=client_root, env=env, capture_output=True, timeout=8)
+            assert duplicate.returncode == 0 and b"Local Agent" in duplicate.stdout, duplicate
+            assert proc.poll() is None and pid_path.read_bytes() == original_pid
+            assert request(port, "/health")[1]["dashboard_url"] == "http://10.0.76.228:18888"
+            from http.server import BaseHTTPRequestHandler, HTTPServer
+            import threading
+            class OtherService(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b'{"ok":true,"service":"different","version":"1.1.3"}')
+                def log_message(self, *args):
+                    pass
+            with HTTPServer(("127.0.0.1", 0), OtherService) as other:
+                thread = threading.Thread(target=other.handle_request, daemon=True)
+                thread.start()
+                foreign = root / "foreign"
+                result = subprocess.run([sys.executable, "-m", "src.local_agent", "--port",
+                                         str(other.server_port), "--data-dir", str(foreign)],
+                                        cwd=client_root, env=env, capture_output=True, timeout=8)
+                assert result.returncode != 0 and not foreign.exists(), result
+                thread.join(timeout=3)
+                assert not thread.is_alive()
+            headers = {"Origin":"http://127.0.0.1:18888","Content-Type":"application/json"}
+            assert request(port, "/api/k1/clock", b"{}", headers)[0] == 404
             assert "central_server_url" not in json.loads((root / "config" / "settings.json").read_text(encoding="utf-8"))
             status, preflight = options(port, {"Origin": "http://127.0.0.1:18888", "Access-Control-Request-Method": "POST", "Access-Control-Request-Private-Network": "true"})
             assert status == 204 and preflight.get("Access-Control-Allow-Private-Network") == "true", preflight

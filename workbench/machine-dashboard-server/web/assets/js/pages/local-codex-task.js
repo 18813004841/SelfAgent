@@ -26,7 +26,9 @@ function history(messages) {
     if (role === "user") return {role, text, summary: "你 · " + text.slice(0, 200)};
     const final = text.split(/(?:^|\n)Codex 回复\s*\n/).at(-1)
       .replace(/^Codex：?\s*/i, "").split(/\n诊断日志|\n命令（/)[0].trim();
-    return {role, text, summary: "Codex · 最终结果：" + final.slice(0, 2000)};
+    // Local Agent joins consecutive agent messages with two newlines.
+    const cardText = final.split(/\n\n(?=(?:~~~|```)chat-card\s)/).at(-1);
+    return {role, text, cardText, summary: "Codex · 最终结果：" + final.slice(0, 2000)};
   });
 }
 

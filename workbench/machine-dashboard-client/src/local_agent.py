@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import errno
+import http.client
 import ipaddress
 import json
 import os
@@ -475,13 +477,37 @@ def make_handler(agent: LocalAgent):
     return Handler
 
 
+def running_agent_version(host: str, port: int) -> str | None:
+    """Check the conflicting loopback listener directly, without proxies or redirects."""
+    conn = http.client.HTTPConnection(host, port, timeout=2)
+    try:
+        conn.request("GET", "/health")
+        response = conn.getresponse()
+        if response.status != 200:
+            return None
+        data = response.read(4097)
+        if len(data) > 4096:
+            return None
+        health = json.loads(data)
+        if (isinstance(health, dict) and health.get("ok") is True
+                and health.get("service") == "workbench-local-agent"
+                and isinstance(health.get("version"), str)
+                and re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", health["version"])):
+            return health["version"]
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        pass
+    finally:
+        conn.close()
+    return None
+
+
 def serve(paths: ClientPaths, host: str, port: int, dashboard_url: str) -> None:
     dashboard_url = normalize_dashboard_url(dashboard_url)
     if host not in {"127.0.0.1", "localhost", "::1"}:
         raise SystemExit("local agent must bind to loopback")
     class ExclusiveLocalServer(ThreadingHTTPServer):
         # HTTPServer enables SO_REUSEADDR, which permits competing listeners
-        # on Windows. A second Agent must fail instead of serving unpredictably.
+        # on Windows. A second Agent must never take over the listener.
         allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
         allow_reuse_port = False
 
@@ -490,11 +516,25 @@ def serve(paths: ClientPaths, host: str, port: int, dashboard_url: str) -> None:
                 self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             super().server_bind()
 
-    agent = LocalAgent(paths, dashboard_url)
     try:
-        server = ExclusiveLocalServer((host, port), make_handler(agent))
+        server = ExclusiveLocalServer((host, port), None)
     except OSError as exc:
-        raise SystemExit(f"Local Agent cannot bind {host}:{port}; stop the existing agent before restarting: {exc}") from exc
+        if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) in (10013, 10048):
+            version = running_agent_version(host, port)
+            if version:
+                print(f"Local Agent {version} 已在 {host}:{port} 正常运行，无需重复启动。现有配置保持不变。")
+                if version != CLIENT_VERSION:
+                    print(f"当前启动包版本为 {CLIENT_VERSION}，如需切换版本请先正常停止旧服务。")
+                return
+        raise SystemExit(f"Local Agent 无法监听 {host}:{port}，未检测到可用的 Local Agent。"
+                         f"请检查端口占用或系统权限，勿关闭未知进程。{exc}") from exc
+    # Do not touch the data directory or initialize tasks on duplicate launches.
+    try:
+        agent = LocalAgent(paths, dashboard_url)
+        server.RequestHandlerClass = make_handler(agent)
+    except BaseException:
+        server.server_close()
+        raise
     pid_written = False
     try:
         paths.pid.parent.mkdir(parents=True, exist_ok=True)

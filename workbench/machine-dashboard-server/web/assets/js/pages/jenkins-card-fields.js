@@ -1,3 +1,5 @@
+import {createChatField} from "../shared/chat-cards.js";
+
 export const labels = {test: "测试包", release: "正式包"};
 
 
@@ -21,12 +23,22 @@ export function allowsEmpty(field) {
 }
 
 function parameter(field, editing) {
+  if (!editing) {
+    const type = {string:"text",text:"textarea",choice:"select",boolean:"boolean"}[field.kind];
+    const {row,focus} = createChatField({
+      id:field.name, label:field.name, type, options:field.choices, required:!allowsEmpty(field), prompt:false,
+      default:type === "boolean" ? field.value === "true" : field.value,
+    });
+    row.dataset.field = field.name;
+    focus.oninput = () => { field.value = type === "boolean" ? String(focus.checked) : focus.value; };
+    if (type === "textarea") textActions(row,focus);
+    return row;
+  }
   const row = element("div", "", "bc-field");
   const label = element("label");
   const nullable = ["string", "text"].includes(field.kind) ||
     (field.kind === "choice" && field.choices.includes(""));
-  const suffix = editing || !nullable ? "" : allowsEmpty(field) ? "（可为空）" : " *";
-  label.append(element("span", field.name + suffix, "bc-caption"));
+  label.append(element("span", field.name, "bc-caption"));
   row.dataset.field = field.name;
   const control = element(({text:"textarea", choice:"select"})[field.kind] || "input");
   if (field.kind === "choice") {
@@ -50,24 +62,26 @@ function parameter(field, editing) {
     control.oninput = () => { field.value = control.value; };
   }
   row.append(label);
-  if (editing) {
-    const controls = element("div", "", "bc-flags");
-    function flag(title, key) {
-      const option = element("label", title, "bc-check");
-      const box = element("input");
-      box.type = "checkbox";
-      box.setAttribute("aria-label", field.name + " " + title);
-      box.checked = field[key];
-      box.onchange = () => { field[key] = box.checked; };
-      option.prepend(box);
-      controls.append(option);
-    }
-    field.allowEmpty = allowsEmpty(field);
-    flag("需确认", "required");
-    if (nullable) flag("可为空", "allowEmpty");
-    row.append(controls);
+  const controls = element("div", "", "bc-flags");
+  function flag(title, key) {
+    const option = element("label", title, "bc-check");
+    const box = element("input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", field.name + " " + title);
+    box.checked = field[key];
+    box.onchange = () => { field[key] = box.checked; };
+    option.prepend(box);
+    controls.append(option);
   }
-  if (field.kind === "text") {
+  field.allowEmpty = allowsEmpty(field);
+  flag("需确认", "required");
+  if (nullable) flag("可为空", "allowEmpty");
+  row.append(controls);
+  if (field.kind === "text") textActions(row,control);
+  return row;
+}
+
+function textActions(row,control) {
     control.rows = 20;
     control.spellcheck = false;
     const count = element("small", "", "muted");
@@ -84,8 +98,6 @@ function parameter(field, editing) {
     const actions = element("div", "", "bc-text-actions");
     actions.append(count, toggle);
     row.append(actions);
-  }
-  return row;
 }
 
 export function groups(fields, editing = false) {
@@ -96,7 +108,7 @@ export function groups(fields, editing = false) {
     const section = element("section", "", "bc-group bc-" + kind);
     const heading = element("h3", title);
     heading.append(element("small", String(items.length)));
-    const grid = element("div", "", "bc-grid");
+    const grid = element("div", "", editing ? "bc-grid" : "cc-body");
     for (const field of items) grid.append(parameter(field, editing));
     section.append(heading, grid);
     fragment.append(section);

@@ -7,7 +7,7 @@ from uuid import UUID
 
 from core.Log.log_helper import get_default_logger
 from core.repositories import ServerCodexSessionRepository
-from integrations.codex_cli import CodexCliClient, CodexCliError
+from integrations.codex_cli import CHAT_CARD_GUIDE, CodexCliClient, CodexCliError
 from integrations.codex_cli.client import attachment_label
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -145,7 +145,7 @@ def _run_turn(user_id, session_id, codex_id, messages, images=(), files=()):
         prompt = (
             "在当前 machine-dashboard-server 工作目录内完成下列服务器维护请求。"
             "维护会话保存在工作台服务端，所有有权限的用户都能看到。需要操作打包机时，从当前工作台进程访问中央服务器，再由中央服务器把任务发给目标机器。中央服务器地址以工作台配置为准，默认是 http://10.0.27.95:18765。连接中央服务器失败时，说明是当前执行环境到中央服务器失败，不要把它说成目标机器执行失败。先遵循工程开发规则，完成后说明修改和验证结果。\n\n"
-            + messages[-1]["text"]
+            + CHAT_CARD_GUIDE + messages[-1]["text"]
         )
         config = {
             "approval_policy": '"never"',

@@ -48,7 +48,7 @@ const response = data => ({ok: true, json: async () => ({ok: true, ...data})});
   window.fetch = async (url, options) => {
     if (url === "/api/openai-agent/status") return response({running: true});
     assert.equal(url, "/api/openai-agent/chat");
-    assert.deepEqual(JSON.parse(options.body), {model: "test-model", message: "你好"});
+    assert.deepEqual(JSON.parse(options.body), {model: "test-model", message: "你好", chat_cards:true});
     count++;
     if (count === 1) return response({ok: false, error: "模型不可用"});
     await new Promise(resolve => { release = resolve; });

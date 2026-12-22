@@ -204,6 +204,11 @@ export function imageComposer(input, {anchor = input, textOnly = false} = {}) {
   function clear() { drafts.delete(owner); items = []; render(); }
   return {
     clear,
+    forCard(field) {
+      const composer = imageComposer(field, {textOnly});
+      composer.setAgentLimits(limits);
+      return composer;
+    },
     setAgentLimits,
     select(id) {
       if (id === owner) return;

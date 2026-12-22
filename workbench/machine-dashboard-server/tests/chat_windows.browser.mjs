@@ -4,7 +4,7 @@ import {createRequire} from "node:module";
 import {readFile} from "node:fs/promises";
 
 const {chromium} = createRequire(import.meta.url)("playwright");
-const browser = await chromium.launch({channel: process.env.CHAT_BROWSER_CHANNEL});
+const browser = await chromium.launch({channel: process.env.CHAT_BROWSER_CHANNEL, executablePath:process.env.CHAT_BROWSER_PATH});
 const origin = "http://127.0.0.1:18888";
 const agent = "http://127.0.0.1:18991";
 const web = new URL("../web/", import.meta.url);
@@ -232,6 +232,133 @@ async function imageLimits(page, picker, tray) {
   assert.equal(await tray.locator("button").count(), 0);
 }
 
+async function checkParameterRows(card) {
+  const layout = await card.locator(".cc-field:visible").evaluateAll(rows => rows.map(row => {
+    const label = row.querySelector(".cc-caption");
+    const control = row.querySelector(".cc-control,.cc-choices,.cc-upload");
+    const l = label.getBoundingClientRect(), c = control.getBoundingClientRect();
+    return {name:label.textContent, left:l.left, right:l.right, x:c.left, y:c.top, top:l.top, end:row.getBoundingClientRect().bottom};
+  }));
+  assert.ok(layout.length);
+  for (const [i,f] of layout.entries()) {
+    assert.ok(f.name.endsWith("："), f.name);
+    assert.ok(f.x >= f.right && Math.abs(f.y-f.top)<2, JSON.stringify(f));
+    if (i) assert.ok(f.top >= layout[i-1].end, f.name);
+  }
+}
+
+async function pluginCards() {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(3500);
+  try {
+    const html = await readFile(new URL("../../../plugins/codex-workbench-marketplace/plugins/codex-workbench/index.html",web),"utf8");
+    await page.route("**/*",route=>route.abort());
+    await page.setContent(html);
+    await page.evaluate(()=>{
+      const script=document.querySelector("script").textContent;
+      // Exercise the packaged request renderer without starting a real session.
+      const shared=script.split("/* BEGIN SHARED CHAT */")[1].split("/* END SHARED CHAT */")[0];
+      const renderer=script.slice(script.indexOf("const pendingPanels ="),script.indexOf("function appendTraceTiming"));
+      const box=document.createElement("div");
+      document.body.replaceChildren(box);
+      window.calls=[];
+      window.render=new Function("$","call","scrollHistory",shared+"\n"+renderer+"\nreturn renderRequests")(
+        ()=>box, async(name,payload)=>{calls.push({name,payload});},()=>{});
+      window.approval={id:1,method:"item/commandExecution/requestApproval",params:{command:"echo example"}};
+      window.ask={id:2,method:"item/tool/requestUserInput",params:{questions:[
+        {id:"build",question:"版本号"},{id:"platform",question:"平台",options:[{label:"iOS"},{label:"Android"}]}
+      ]}};
+      render([approval,ask]);
+    });
+    await checkParameterRows(page.locator(".chat-request").last());
+    await page.getByLabel("版本号").fill("2.0");
+    await page.getByText("授权",{exact:true}).click();
+    await page.evaluate(()=>render([ask]));
+    await page.getByLabel("iOS").check();
+    await page.getByText("确认提交").click();
+    await page.evaluate(()=>render([approval],"frontend"));
+    await page.getByText("拒绝").click();
+    assert.deepEqual(await page.evaluate(()=>window.calls),[
+      {name:"analysis_respond",payload:{id:1,decision:"accept"}},
+      {name:"analysis_respond",payload:{id:2,answers:{build:{answers:["2.0"]},platform:{answers:["iOS"]}}}},
+      {name:"frontend_respond",payload:{id:1,decision:"decline"}},
+    ]);
+    console.log("plugin cards passed");
+  } finally { await page.close(); }
+}
+
+async function cards() {
+  const block = data => "~~~chat-card\n" + JSON.stringify(data) + "\n~~~";
+  const session = {id:"cards", title:"参数确认", messages:[{role:"assistant",text:block({
+    type:"form",title:"测试包 <img src=x>",fields:[
+      {id:"version",type:"version",label:"版本号"},
+      {id:"url",type:"url",label:"下载地址"},
+      {id:"mode",type:"radio",label:"模式",options:["测试","正式"],default:"测试"},
+      {id:"platform",type:"multi",label:"平台",options:["Android","iOS"]},
+      {id:"count",type:"number",min:0,max:10,label:"次数",default:0},
+      {id:"uid",type:"text",label:"玩家ID：",default:"1234567890123456789"},
+      {id:"path",type:"path",label:"工程目录",default:"D:/Demo"},
+      {id:"server",type:"select",label:"服务器",options:["测试服","正式服"],default:"测试服"},
+      {id:"date",type:"date",label:"日期",default:"2026-12-17"},
+      {id:"time",type:"time",label:"时间",default:"09:30"},
+      {id:"when",type:"datetime-local",label:"执行时间",default:"2026-12-17T09:30"},
+      {id:"memo",type:"textarea",label:"备注",required:false},
+      {id:"list",type:"list",label:"分支列表",default:["a","b"]},
+      {id:"extra",type:"boolean",label:"高级设置"},
+      {id:"json",type:"json",label:"配置",showIf:{id:"extra",value:true}},
+      {id:"log",type:"file",label:"日志"}
+    ]
+  })}]};
+  let attempts = 0;
+  await check("server-codex","#server-codex-input",(path,body)=>{
+    if (path.endsWith("/sessions")) return {sessions:[session]};
+    assert.ok(path.endsWith("/cards"));
+    if (!body) return {session};
+    if (++attempts === 1) return {ok:false,error:"模拟失败"};
+    if (attempts === 2) {
+      assert.deepEqual(body.files,[encodedNote]);
+      assert.deepEqual(JSON.parse(body.message.slice(body.message.indexOf("{"))),
+        {version:"1.0",url:"https://example.com/test",mode:"测试",platform:["iOS"],count:0,
+          uid:"1234567890123456789",path:"D:/Demo",server:"测试服",date:"2026-12-17",time:"09:30",
+          when:"2026-12-17T09:30",memo:"",list:["a","b"],extra:false,log:[note.name]});
+    } else assert.match(body.message,/已拒绝/);
+    session.messages.push({role:"user",text:body.message},{role:"assistant",text:attempts===2 ?
+      block({type:"confirm",title:"继续打包",description:"提交到测试队列"}) : "已停止"});
+    return {};
+  },async(page,input)=>{
+    const card=page.locator(".chat-request");
+    await card.waitFor();
+    for (const width of [320,390,768,1024,1440]) {
+      await page.setViewportSize({width,height:840});
+      assert.ok(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+    }
+    assert.equal(await card.locator("img").count(),0);
+    await checkParameterRows(card);
+    await input.fill("保留草稿");
+    await card.locator(".cc-primary").click();
+    assert.equal(attempts,0);
+    await card.getByLabel("版本号").fill("1.0");
+    await card.getByText("稍后填写").click();
+    await card.getByText("继续填写").click();
+    assert.equal(await card.getByLabel("版本号").inputValue(),"1.0");
+    await card.getByLabel("下载地址").fill("https://example.com/test");
+    await card.getByLabel("iOS").check();
+    await card.getByLabel("高级设置").check();
+    await card.getByLabel("配置").fill("bad");
+    await card.getByLabel("高级设置").uncheck();
+    await card.locator('input[type=file]').setInputFiles(note);
+    await card.getByText(note.name).waitFor();
+    await card.locator(".cc-primary").click();
+    await card.getByText(/未能发送/).waitFor();
+    assert.equal(await card.getByLabel("版本号").inputValue(),"1.0");
+    await card.locator(".cc-primary").click();
+    await card.getByText("拒绝").click();
+    await page.getByText("已停止").waitFor();
+    assert.equal(await input.inputValue(),"保留草稿");
+    assert.equal(attempts,3);
+  });
+}
+
 async function server() {
   const session = {id:"one", title:"服务器会话", messages:[], running:false};
   let created = false, polls = 0;
@@ -363,13 +490,23 @@ async function jenkins() {
     if (path === "/api/jenkins") return {servers:[]};
     if (path === "/api/jenkins/cards/progress") return {items:[]};
     if (path === "/api/jenkins/cards") return {cards:[{
-      id:"build", name:"37包", aliases:"示例", modes:{test:{url:"https://example.invalid/job/", skipped:[], fields:[]}},
+      id:"build", name:"37包", aliases:"示例", modes:{test:{url:"https://example.invalid/job/", skipped:[], fields:[
+        {name:"版本号",kind:"string",value:"1.0",required:true},
+        {name:"渠道",kind:"choice",choices:["QA","dev"],value:"QA",required:true},
+        {name:"清理",kind:"boolean",value:"false",required:true},
+        {name:"说明",kind:"text",value:"demo",required:true},
+      ]}},
     }]};
   }, async (page, input) => {
     assert.equal(await page.locator("#bc-ask input[type=file]").count(), 0);
     await input.fill("帮我打一个 37 测试包");
     await input.press("Enter");
     await page.locator("#bc-panel").getByText("运行测试包").waitFor();
+    await checkParameterRows(page.locator("#bc-panel"));
+    await page.getByLabel("版本号：").fill("1.1");
+    await page.getByLabel("渠道：").selectOption("dev");
+    await page.getByLabel("清理：").check();
+    await page.getByLabel("说明：").fill("test");
     await input.fill(longText);
     await input.press("Enter");
     await page.locator("#bc-thread").getByText(/未找到匹配项/).waitFor();
@@ -431,7 +568,7 @@ async function local() {
 
 try {
   console.log("Chromium", browser.version());
-  const results = await Promise.allSettled([central(), server(), analysis(), jenkins(), singleTurn(), local()]);
+  const results = await Promise.allSettled([pluginCards(), cards(), central(), server(), analysis(), jenkins(), singleTurn(), local()]);
   const failures = results.filter(result => result.status === "rejected");
   if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Chat browser checks failed");
 } finally {

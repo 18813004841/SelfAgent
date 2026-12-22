@@ -1,6 +1,6 @@
 # SelfAgent Codex 插件
 
-独立的本地 MCP 插件，主界面显示当前版本并提供检查和安装更新。插件不连接工作台，也不需要登录。`server.js` 是 MCP 入口，`index.html` 是主界面，后续独立功能放在 `features/`，由入口显式注册。
+独立的本地 MCP 插件，主界面显示当前版本并提供检查和安装更新。插件本身可独立使用。K1 GM 专家使用插件内置的 Python 模块直连 PhpRay。`server.js` 是 MCP 入口，`index.html` 是主界面，后续独立功能放在 `features/`，由入口显式注册。
 
 ## 安装和更新
 
@@ -10,7 +10,76 @@
 
 运行 `node --test tests/integration.test.js` 验证版本比较、更新调用及 MCP 入口。测试使用临时插件源，不修改用户配置或安装插件。
 
+## 超级助手
+
+游戏测试和超级助手的 Skydive 运行卡片共用工程选服配置。相对工程根目录，读取 `Game/Assets/_Script/Debugs/DebugMenu.cs` 的 `_serverURLs` 按钮顺序和内联地址，以及 `Game/Assets/_Script/Network/ServerConst.cs` 的字符串常量。切换工程时通过 `game_test` 的 `servers` 操作重新读取。不会执行 C#、请求游戏服务器或使用 GM 环境列表。Default 由运行时决定，Custom 单独输入。配置缺失时可保留当前服或填写自定义地址。已选择的名称和地址会在投递前复核。
+
+打开助手时自动检查工具依赖，点击输入框旁的「工具状态」可查看和刷新结果。优先检查当前会话确认的工程。检查仅查询本机依赖、SendTask 状态和插件内 K1 GM 连接状态，不唤醒浮窗、不运行工程脚本、不附加调试器、不发起采样。实际堆栈命中、Profiler 录制和 GM 执行权限需在任务中验证。
+
+输入工作目标或添加附件。写作、整理和讨论可以直接回答。多步任务由 Codex 拆解，在同一轮对话中根据每次工具返回的结果决定下一步。对话中可展开工具结果。
+
+- 「整理这份需求的验收清单」无需绑定工程。需要读取 Unity 源码或监听时，助手先弹出工程确认卡，可修改默认绑定路径。填写包含 Game 的可信根目录（例如 D:\koa-client-code），确认后在当前对话复用，不覆盖「代码辅助分析」的默认绑定。要切换已确认的工程请新建对话。堆栈命中会短暂停顿 Unity。
+- 「监听指定 Profiler 标记，用 Skydive 复现主城卡顿，再分析采样」可以组合多个工具。投递、追加和停止由授权卡单次确认，默认沿用当前账号。查询状态和读取本会话最近一次投递的反馈无需额外确认。运行时共用游戏测试配置、技能、长期记忆和外部任务。
+- 超级助手有独立的会话、输入草稿和工具状态。暂停中断本轮，新建对话关闭会话并清理分析工具。已投递的 Skydive 任务继续运行，需要单独请求停止。新会话无法读取上一会话的反馈编号。
+
+### K1 GM 专家
+
+在「超级助手 → K1 GM」中填写 **PhpRay 接口完整地址** 和 PhpRay 账号、密码。不要填写游戏 API 地址、工作台账号或把密码发给助手。默认使用 HTTPS。可信内网的 HTTP 必须明确勾选，凭据会以可还原的形式传输。连接时通过 main.getFileTree 检查地址和认证，再点「同步目录」获取各文件的方法签名。也可以直接打开「只读示例」，无需网络。
+
+插件运行时需要 Python 3.10+（python 命令）。Node 通过私有标准输入输出启动 features/k1/bridge.py，每次连接独立一个进程。断开连接会结束进程，密码不写入配置。收藏、方法目录、道具表和事件类型保存在插件数据目录 k1-gm/catalog.sqlite3。原版业务代码由仓库根目录下的 scripts/sync-k1.mjs 从工作台源码打包，执行 node scripts/sync-k1.mjs --check 校验一致性。不要编辑 runtime 下的生成文件。
+
+默认只允许同步、检索和查看方法，以及管理本地收藏。管理员可在启动 Codex 前用环境变量 SELFAGENT_K1_POLICY 指定只读部署策略 JSON 文件的绝对路径。按完整 URL 和 PhpRay 用户名精确匹配，配置了策略时，未匹配或重复的账号均拒绝连接。策略只约束插件本地操作，实际访问仍须 PhpRay 服务授权。示例如下。
+
+    [{"url":"https://qa.example.invalid/index.php","username":"tester","actions":[],"backpack":"read"}]
+
+actions 是允许执行的原版方法 ID 列表，例如 QA\\Legend::addAllLegends。backpack 省略时关闭，可设 read 或 write。只有具备上述执行或背包权限的连接才能编辑本地分类与别名。操作需经过原版签名校验、预览和单次确认，令牌 120 秒内有效。背包写入复核玩家快照，结果不明时不要重复提交。模型可检索和申请操作，不能指定连接凭据、执行令牌或任意 PHP。
+
+### 扩展工具
+
+界面通过 assistant_start、assistant_send、assistant_poll、assistant_respond、assistant_pause 和 assistant_stop 调用 server.js。features/session.js 在只读线程中向 Codex 注册动态工具，关闭通用 Shell、应用、插件和 Computer Use。features/assistant.js 的 AssistantTools.register 绑定工具定义、显示名和实现。新增工具时提供唯一名称、输入结构和 call(name, args)，在执行端验证参数，有副作用的操作按需使用一次性授权并在取消时释放等待。工具结果或失败通过 item/tool/call 原请求返回，下一步由 Codex 决定。每轮最多执行 40 次工具调用，反馈每次最多等待 20 秒。Unity 工具在调用时由 features/assistant-unity.js 确认工程并检查所需文件。源码检索使用 PATH 中的 rg，对 Game/Assets 下的 C# 文件执行字面量检索，unity_source_read 按相对 Game 的路径和行号读取上下文。源码片段会进入助手对话。启动游戏和操作界面交给 Skydive，组合任务的运行卡须与已确认的监听工程一致。DM 作为 K1 GM 的意图别名，账号变更沿用 PhpRay 预览授权。
+
+## 游戏测试
+
+游戏测试页在输入区标明所有需要用户确认的内容均以对话卡片展示。运行卡片可修改工程、分支、账号、服务器、补充步骤和本次目标。上次确认的参数自动回填。取消不发送，保留原输入。确认后保存参数并直接投递，无需再次发送。本机配置明文保存在插件配置目录的 game-test.json。不要填写凭据。默认沿用当前账号和服务器。新建对话结束旧的只读讨论并清除当前记录、草稿及附件，保留配置，不停止桌面游戏。
+
+- 输入「跑到主堡10级」「帮我运行游戏并且跑到指挥部20级」或从输入框下方选择「运行游戏」。点击输入框右侧的黑色上箭头按钮或按 Enter 打开确认卡片，空目标时登录后自由操作 5 分钟。运行将共享屏幕。游戏操作指令仅支持文字。
+- 追加、停止需在对应卡片中确认，查询状态无需确认。任务运行中可输入「不要使用钻石」「先领取邮件奖励」，或明确选择「追加指令」。输入「现在进度怎么样」或点波形查询运行状态。方形按钮和「停止游戏测试」只停止当前 Skydive 任务。桌面只有一个目标浮窗，操作前确认它仍是自己的任务。
+- 讨论中的确认或补充表单仅将答案发回讨论，不授权游戏操作。自动识别模式下，普通文字目标（包括「主堡20级」）直接打开本地参数卡片，点击确认运行才投递。提问、问题反馈和带附件的普通消息走独立只读 Codex 会话，也可强制选择「仅讨论」。游戏会话启动时关闭 computer_use、shell_tool、plugins、apps，不提供 Unity 动态工具。首次使用核对账号可用模型。附件只供讨论。Enter 发送，Shift+Enter 换行。
+
+### 游戏技能和长期记忆
+
+- 在「长期记忆」中编辑游戏经验，也可以发送「记住：遇到围墙优先走门」。确认后保存在插件的 game-test.json 中，最多 4096 字，适用于本机此插件的所有游戏测试。清空后保存即可删除。记忆从下次运行起生效，本次要立即采用请另行确认追加。不会自动从游戏画面学习。
+- 运行卡片可展开查看记忆。插件将随包 skills/game-runner/SKILL.md 的执行说明、参数、目标及记忆合并到 %LOCALAPPDATA%\SelfAgent\codex-plugin\game-tasks 下的 UTF-8 文本。SendTask 传递简短的阅读指令和路径，Skydive 通过记事本阅读后返回 Unity。请勿存放凭据。文件按内容命名以便核对草稿，后续生成任务时清理超过七天的其他快照。删除记忆不会立即删除历史快照。
+- 先检查 F1 → tab2 的 restart game 地址，按需选服或用 custom → Change Server，核对后重启。创建新号仅对本次确认生效。生成前在 issues.txt 写「建号已开始」，仅生成一次空闲 FPID，再点 Change And Restart 并复核登录账号。后续运行默认沿用当前账号，不继承建号选择。
+
+### 执行反馈和下一步
+
+正式测试中卡流程时，Skydive 先保留现场并重启游戏，同一阻塞点只重启一次。沿用原账号和服务器，实际通过原阻塞步骤后继续测试。仍无法推进或无法安全重启时，回执首行写「测试结束：流程卡死」，保存进度、重启结果与未完成内容。插件显示结果与问题报告，结束本轮，不再请求下一步建议。
+
+投递成功后，聊天中显示「插件 → Skydive」的实际指令，可展开查看完整任务文件（包括本机路径、技能和长期记忆）。追加指令也显示原文。插件每次读到已保存的反馈会在同一条「Skydive → 插件」消息中刷新，只有完整反馈才送给 Codex 分析。即使分析失败，原始反馈也保留在本轮聊天中。分享对话前请检查内容。
+
+保持插件会话打开。新号任务先核实测试服，再通过 F1 → account 切号。旧号弹窗不判为流程卡死。新号登录并核实后在 issues.txt 单独写入「新号已核实」，再写「开始采集」。沿用当前账号时只需核实服务器和账号后写「开始采集」。仅统计标记后的记录，准备阶段受阻只回传结果。采集期间在 Game 视图出现错误弹窗或交互异常时截图记录，弹窗关闭前保留原文和错误码，非阻塞时继续执行。单独的日志报错和正常不可交互的门不计入问题。副本中先躲避怪物攻击，安全后走进光圈接触队友和物件，离开前检查遗漏。完成目标、达到时长或确实无法安全推进时，在 reply.txt 写入结果，倒数第二行复制「任务目录：完整路径」，最后单独写「反馈结束」并保存。浮窗文字不会自动同步。
+
+插件每三秒检查本轮专属反馈，最长一小时。完整报告会自动送到本会话分析，明确的下一步建议会打开可编辑卡片，默认保持当前账号和服务器，并清空上轮补充步骤。核对后确认才会发送。若用户已停止任务、切换新对话或关闭页面，会停止跟踪。未收到报告时可在原会话查询状态重新检查，空闲不代表目标完成。
+
+### 单次任务问题报告
+
+每轮运行在插件 game-tasks 下新建一个独立编号目录，追加和恢复该草稿时复用。目录内的 context.json 存放任务目标、分支和预期服务器。Skydive 在 issues.txt 逐行记录「编号 | 影响 | 标题 | 操作步骤 | 预期 | 实际表现」，用 001.png、001-2.png 等文件名关联截图。禁止记录凭据或截入敏感信息。
+
+收到完整回执、手动停止或查询到空闲状态时，插件仅从本轮预建目录整理问题报告.md。点击「打开 Markdown 文档」用系统关联程序打开问题报告.md，无关联时尝试记事本。「复制 Markdown」复制文件全文，操作结果显示在卡片内。报告使用相对图片路径，分享时请一并保留截图。任务证据目录不随七天的临时指令清理，按需手动归档。未收到记录不代表没有问题。
+
+### Skydive 命令行
+
+发现已有草稿时，确认卡片会通过 SendTask 的 check-file 核对全文。仅换行格式可以不同。匹配时请点击「确认提交草稿」，插件用 submit-draft 再次核对后提交原稿。其他草稿会保留。若投递结果未知，请先查询状态，避免重复建号。此功能需要重新构建配套的 SendTask.exe。
+
+
+工作台从 [游戏技能](skills/game-runner/SKILL.md) 读取流程，并经仅页面可用的 game_test 调用 [执行模块](features/skydive.js)。默认使用本机 D:\koa_tree_2\Tools\Skydive\SendTask.exe，其他安装位置可在启动前设置 SELFAGENT_SKYDIVE_CLI 为可信可执行文件绝对路径。在该工具目录运行 build.cmd 构建最新版，打开唯一可见的 Skydive 浮窗并保持桌面解锁。旧版本不支持 append-file 和 stop，请先升级。首次使用和更新插件后需重新加载插件。
+
+指令通过临时 UTF-8 文件发送，调用后清理。status 查询空闲、编辑或运行状态。已启动的浮窗隐藏时，插件调用一次 wake，通过默认快捷键 Ctrl+Shift+Space 唤醒并复查。file 只投递新任务，append-file 只追加至运行中的任务，stop 请求停止。工具未提供任务 ID 或游戏结果读取接口，提交回执不证明等级达标。若存在草稿、工具缺失、焦点不符或超时，检查浮窗再决定是否重试。没有 Computer Use 或宿主消息回退。
+
 ## 对话窗口维护
+
+两个对话窗口分别用 `analysis_respond`、`frontend_respond` 回答本会话轮询中的工具请求。命令和文件审批返回 accept 或 decline，补充问题按字段 ID 返回字符串数组。轮询保留未提交输入，提交后锁定按钮，失败可以重试。请求结束后移除卡片。共享样式及脚本用仓库根目录的 `node scripts/sync_chat_modules.mjs` 更新。插件安装后需重新加载才会使用新资源。
 
 代码辅助分析与前端开发助手共用 `createChatController` 处理发送、防重复提交、轮询和停止，`createChatView` 负责表单、消息、草稿和跟随滚动。两处分别创建 `createPluginChat` 实例，通过 `analysis_*` 和 `frontend_*` MCP 工具调用各自的 `Session`。单次宿主请求默认超时 70 秒，Codex App Server 的 RPC 超时 30 秒。读取失败会提示并继续查询，不会自动重发消息。
 
@@ -22,13 +91,13 @@
 
 MCP 的 `analysis_send` 和 `frontend_send` 保留 `text`，可另传 `images` 图片数据 URL 数组与 `files` 文件数组。每个文件由 `name` 和 Base64 字符串 `data` 组成。插件在解码前按 Base64 长度和末尾填充计算原始大小，在内存中校验后向 App Server 发送图片输入和文本。文件名和正文作为不可信参考资料附在消息后，插件不从浏览器提供的路径读取文件。
 
-插件通过 `resources/read` 提供单文件页面。公共模块 `chat-controller.js`、`chat-view.js` 和 `codex-images.js` 的源码位于仓库的 `workbench/machine-dashboard-server/web/assets/js/shared/`。默认限制统一维护在 `workbench/machine-dashboard-server/config/chat-attachment-limits.json`。修改后在仓库根目录执行 `node scripts/sync_chat_modules.mjs`，再执行 `node scripts/sync_chat_modules.mjs --check` 核对同步结果。打包时请同时更新 `index.html` 和 `features/chat-attachment-limits.json`。插件在本机读取随包发布的配置，安装后无需工作台服务或源码。可在插件目录运行 `node --test tests/chat-ui.test.js tests/session.test.js tests/integration.test.js`，模拟宿主验证两个窗口的附件、发送、事件接收、暂停、重建和清理。
+插件通过 `resources/read` 提供单文件页面。公共模块 `chat-controller.js`、`chat-view.js` 和 `codex-images.js` 的源码位于仓库的 `workbench/machine-dashboard-server/web/assets/js/shared/`。默认限制统一维护在 `workbench/machine-dashboard-server/config/chat-attachment-limits.json`。修改后在仓库根目录执行 `node scripts/sync_chat_modules.mjs`，再执行 `node scripts/sync_chat_modules.mjs --check` 核对同步结果。打包时请同时更新 `index.html` 和 `features/chat-attachment-limits.json`。插件在本机读取随包发布的配置，公共聊天功能安装后无需工作台服务或源码。可在插件目录运行 `node --test tests/chat-ui.test.js tests/session.test.js tests/integration.test.js`，模拟宿主验证两个窗口的附件、发送、事件接收、暂停、重建和清理。
 
 ## 代码辅助分析
 
 Windows 应用包版 Codex 可双击 `restart-codex.cmd` 一键重启。插件主页的“重启 Codex”按钮和安装更新流程也调用同一个 `restart-codex.ps1` 助手。助手先识别当前桌面会话里的 Codex，等待原进程完全退出，再通过 Windows 应用入口重新启动。重启会中断正在运行的任务；如果没有重新打开，请查看 `%LOCALAPPDATA%/SelfAgent/codex-plugin/restart.log` 并手动启动。启动助手成功不等于重启已完成。
 
-代码辅助分析可绑定工程并以只读模式启动独立 Codex 会话，支持发送消息和查看流式事件。堆栈观察点通过 Codex 动态工具调用绑定工程的 `capture.py --session`。插件按行传递 JSON 命令，CLI 持有调试连接并支持多次加点、查询和撤销。结束会话时插件关闭 CLI 输入，CLI 清理调试桥。Profiler 采样也通过动态工具调用工程的 profiler_watch.py。插件管理监听 ID 和运行状态，结束会话时请求取消，Editor 未确认前保留请求文件。旧工程需提供这两个 CLI 入口。
+代码辅助分析可绑定工程并以只读模式启动独立 Codex 会话，支持发送消息和查看流式事件。两个助手共用堆栈适配器。优先检测 Game/Tools/UnityTracepoint 下的 server.py 和 TraceBridge.cs，通过 stdio MCP 在同一进程内查询当前工程的调试端口、连接、加点、查询、撤销和断开。旧版 capture.py 与 tracepoint.py 均存在时才使用 --session。请先打开对应工程并开启脚本调试。结束会话时插件关闭 CLI 输入，CLI 清理调试桥。Profiler 采样也通过动态工具调用工程的 profiler_watch.py。插件管理监听 ID 和运行状态，结束会话时请求取消，Editor 未确认前保留请求文件。旧工程需提供这两个 CLI 入口。
 
 在代码辅助分析页面点击“绑定工程”可打开 Windows 文件夹选择窗口，取消选择不会更改绑定；也可手动输入路径后点击“使用输入的路径”。
 

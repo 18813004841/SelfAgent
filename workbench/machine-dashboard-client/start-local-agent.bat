@@ -21,7 +21,6 @@ exit /b 0
 :failed
 echo.
 echo LOCAL_AGENT_START_FAILED
- echo Read the error above. Python 3.11+ is required.
-echo Do not close unknown processes if port 18991 is occupied.
+echo See the startup error above. Do not close unknown processes.
 pause
 exit /b 1

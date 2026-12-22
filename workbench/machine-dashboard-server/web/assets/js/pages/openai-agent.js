@@ -80,19 +80,21 @@ export async function mount(content) {
     attachments: imageComposer(get("input"), {textOnly: true}),
     sendButton: get("send"), status: get("status"),
   });
-  let startedAt;
+  let startedAt, context;
   const elapsed = () => ((performance.now() - startedAt) / 1000).toFixed(2);
   controller = createChatController({
     scope,
-    async send({message, images, files, label}) {
+    async send({message, images, files, label, card}) {
       startedAt = performance.now();
       view.setStatus("请求中…");
       const question = {role: "user", text: label};
-      view.render([question]);
+      if (!card) view.render([question]);
+      const prompt = card ? context + "\n用户答复：" + message : message;
       const {answer} = await chatJson(scope, "/api/openai-agent/chat", {
-        message, model: model.value, ...(images.length && {images}), ...(files.length && {files}),
+        message:prompt, chat_cards:true, model: model.value, ...(images.length && {images}), ...(files.length && {files}),
       }, {timeout: 130000});
-      view.render([question, {role: "assistant", text: answer}]);
+      context = prompt + "\n助手上次提问：" + answer;
+      view.render([question, {role: "assistant", text: answer}], true);
       view.setStatus(`完成 · 耗时 ${elapsed()} 秒`);
     },
     onBusy(key, busy) {

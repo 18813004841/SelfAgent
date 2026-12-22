@@ -119,7 +119,7 @@ def handle(ctx):
     logger.info("central_ai.request.begin message_length=%s", len(message))
     import sys
     from pathlib import Path
-    from integrations.codex_cli import CodexCliClient, CodexCliError
+    from integrations.codex_cli import CHAT_CARD_GUIDE, CodexCliClient, CodexCliError
     server = sys.modules.get("server") or sys.modules["__main__"]
     control_root = Path(__file__).resolve().parents[4] / "Tools" / "machine-control"
     mcp_root = control_root / "server"
@@ -129,7 +129,7 @@ def handle(ctx):
     center_url = getattr(server, "MACHINE_CONTROL_SERVER_URL", f"http://127.0.0.1:{server.CENTER_PORT}")
     token = os.environ.get("MACHINE_CONTROL_TOKEN", "dev-token")
     context = ctx.body.get("context") if isinstance(ctx.body.get("context"), dict) else {}
-    prompt = ("你是机器管理助手。通过已连接的 machine_control MCP 服务处理用户请求。\n"
+    prompt = CHAT_CARD_GUIDE + ("你是机器管理助手。通过已连接的 machine_control MCP 服务处理用户请求。\n"
               "每次新请求的第一次 MCP 交互必须先读取 machine_control 提供的工具列表/工具说明，确认当前会话实际可用的工具；在完成工具发现前，禁止直接调用 health、list_workers 或任何业务操作。\n"
               "工具发现完成后，再根据用户请求选择需要的工具；需要机器状态时调用 health/list_workers，并且只能操作明确匹配且在线的客户端。\n"
               "每次工具调用前说明发给中央服务器的参数，拿到结果后说明中央服务器返回内容。\n"

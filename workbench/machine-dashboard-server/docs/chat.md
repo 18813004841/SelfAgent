@@ -11,6 +11,7 @@
 | [打包报错分析追问](../web/assets/js/pages/package-error-analysis-task.js) | 同一分析任务的 CLI 会话和日志，结果与追问保存在工作台 SQLite | 长请求期间每 800 毫秒查任务，重新进入可接回进度。空闲 180 秒，总时限 1800 秒 | 图片与文件、最近 8 条 Codex 进度、折叠追问、暂停和恢复超时计时。暂停时进程仍可能运行 |
 | [本地 Codex 任务](../web/assets/js/pages/local-codex-task.js) | 浏览器所在机器的 Local Agent 维护任务、会话及工作目录 | 每 700 毫秒读取执行事件，终态读取历史。页面不指定执行时限，沿用客户机配置 | 图片与文件、选择目录、@ 引用 Skill、额外规则选项、折叠命令和诊断、取消执行、查询失败后手动重查 |
 | [OpenAiAgent 单轮对话](../web/assets/js/pages/openai-agent.js) | 每次独立请求，窗口只展示本轮 | 一次返回，网关调用超时 120 秒 | 图片与文本文件、选择模型、显示耗时和错误 |
+| [k1GM专家](k1-gm.md) | 当前页面会话，切换环境清空上下文 | 发送只做检索。工具详情区独立预览和确认。 |
 | [Jenkins 智能打包](../web/assets/js/pages/jenkins-cards.js) | 当前页的本地匹配记录，构建历史另存 | 页面按卡片名称和别名匹配，无模型回合 | 推荐卡片、测试或正式模式、参数确认、构建链接。发送文字不会提交构建 |
 | 插件 · 代码辅助分析 | 绑定 Unity 的只读会话 | 按事件序号每秒查询，回合间仍接收观察点和 Profiler 事件，停止会话或卸载后结束 | 图片与文本文件、回合中追加指令、暂停、新建、工具确认与补充回答、命令状态、采集日志和操作提示 |
 | 插件 · 前端开发助手 | 独立只读会话，可绑定前端工程 | 按事件序号每秒查询，回合结束停止 | 图片与文本文件、暂停、新建、飞书文档授权和解读、需求拆解、功能区与 Skill、测试用例。文档效果图由插件读取 |
@@ -27,12 +28,40 @@
 
 工作台消息记录用图片数量和普通文件名标识附件，不存上传原件。模型回复可能引用文件内容。向共享会话发送前请确认内容适合共享。
 
+## 对话确认卡片
+
+通用聊天、K1 GM、Jenkins 智能打包对话和插件工具请求共用 [createChatField](../web/assets/js/shared/chat-cards.js) 生成参数行。每个参数独占一行，标签在左、控件在右，错误提示紧随控件。选项自动换行。窄容器下日期、时间和多行输入改为上下排列。可选参数标注「选填」。K1 GM 和 Jenkins 仍由各自页面管理权限、预览和提交，Jenkins 的配置编辑器保留原布局。
+
+在服务器维护、机器管理、打包追问、本地 Codex 或 OpenAiAgent 中可以试问「先用卡片向我收集测试包版本号、下载地址和目标平台，等我确认再继续」。模型应以单个完整的 chat-card 围栏回复。普通文本、无效定义和用户粘贴的示例按文本显示。每轮只处理最后一张待答卡片，回答后保留历史摘要。选择“稍后填写”仅收起表单，草稿在当前页面内保留。
+
+```text
+~~~chat-card
+{"type":"form","title":"测试包信息","fields":[{"id":"version","label":"版本号","type":"version"},{"id":"url","label":"下载地址","type":"url"},{"id":"platform","type":"multi","label":"目标平台","options":["Android","iOS"]}]}
+~~~
+```
+
+使用同样的围栏包裹 `{"type":"confirm","title":"提交测试构建","description":"将在 Android 测试队列中新增一次构建。"}` 可征求确认。选择确认或拒绝会通过原发送接口发送文字答复。模型应等到下轮再继续。该约定不提供执行权限，也不构成服务端强制审批。共享会话成员能看到提交的内容，不要在卡片里输入凭据。
+
+表单支持 1 至 20 个具有唯一 id 和 label 的字段，默认必填。使用 required 为 false 标记选填，default 设置初值。showIf 可以指定前面字段的 id 和要匹配的 value，隐藏字段不会提交。
+
+| type | 输入和返回 |
+| --- | --- |
+| text、version、path、url、textarea | 文本。路径由用户输入，地址支持 HTTP 和 HTTPS |
+| number、boolean | 数字支持 min、max、step。复选框返回布尔值 |
+| date、time、datetime-local | 浏览器日期和本地时间字符串 |
+| radio、select、multi | options 为字符串数组。多选返回数组 |
+| list、json | 每行一项或有效 JSON |
+| file | 最多一个附件区，允许多个文件。沿用当前入口的附件协议和限制，独立于输入框草稿 |
+
+OpenAiAgent 页面在原请求中传可选布尔值 chat_cards 开启卡片提示，回答卡片时附带本轮文字上下文，附件不自动重传。更新本地 Codex 提示需要更新客户机代码。插件从各自 poll 返回的 requests 展示工具请求，通过 analysis_respond 或 frontend_respond 返回 id 与 decision 或 answers。插件的原生授权与工作台文字确认相互独立。
+
 ## 公共模块
 
 | 层 | 入口 | 职责 |
 | --- | --- | --- |
 | 对话控制 | [chat-controller.js](../web/assets/js/shared/chat-controller.js) | 按键防重复提交、互相独立的请求和轮询、旧结果隔离、停止与卸载 |
 | 窗口显示 | [chat-view.js](../web/assets/js/shared/chat-view.js) | 表单绑定、草稿、禁用、消息、折叠、过程、状态和滚动。文本以纯文本节点显示。插件使用连续文本模式 |
+| 确认卡片 | [chat-cards.js](../web/assets/js/shared/chat-cards.js) | 卡片定义解析、参数控件、校验、提交反馈和原生请求适配 |
 | HTTP | [chat-http.js](../web/assets/js/shared/chat-http.js) | JSON 请求和 NDJSON 分段解码、HTTP 与业务错误、浏览器等待超时和中断 |
 | 多会话 | [chat-sessions.js](../web/assets/js/shared/chat-sessions.js) 和 [chat-session-view.js](../web/assets/js/shared/chat-session-view.js) | 管理列表与当前会话、创建、切换、改名、删除、刷新和确认控件 |
 | 附件 | [codex-images.js](../web/assets/js/shared/codex-images.js) | 拖入、选择、粘贴、校验、预览、移除、草稿归属与发送载荷 |

@@ -30,6 +30,9 @@ def handle(ctx):
     elif ctx.path == "/api/openai-agent/chat":
         message, images, files = chat_input(ctx.body, text_only=True)
         if not message: raise ValueError("message is required")
+        if ctx.body.get("chat_cards") is True:
+            from integrations.codex_cli import CHAT_CARD_GUIDE
+            message = CHAT_CARD_GUIDE + message
         if images or files:
             parts = [{"type": "input_text", "text": message}]
             parts.extend({"type": "input_image", "image_url": url} for url in ctx.body.get("images", []))

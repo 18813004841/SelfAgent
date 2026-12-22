@@ -12,6 +12,8 @@ import os
 import platform
 import shutil
 import socket
+import ssl
+import threading
 import time
 import traceback
 import urllib.parse
@@ -169,6 +171,15 @@ def standalone_auth_html(kind):
         f'<title>{title} - 工作台</title><link rel="stylesheet" href="/assets/css/app.css?v=47">'
         f'</head><body><main class="standalone-auth">{page}</main>{script}</body></html>'
     )
+
+def tls_listener(host, cert, private_key, port):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(cert, private_key, password=lambda: b"")
+    server = ThreadingHTTPServer((host,port),Handler)
+    server.socket = context.wrap_socket(server.socket,server_side=True,do_handshake_on_connect=False)
+    return server
+
 
 class Handler(BaseHTTPRequestHandler):
     """处理工作台页面和本地 JSON 接口的 HTTP 请求。"""
@@ -542,7 +553,18 @@ def main():
         monitor.start()
         try:
             OPERATION_LOG.info("[feature=machine-dashboard] server.started url=http://%s:%s host_scope=%s", HOST, PORT, "lan" if HOST in {"0.0.0.0", "::"} else "local")
-            server.serve_forever()
+            cert = os.environ.get("MACHINE_DASHBOARD_TLS_CERT")
+            if not cert:
+                server.serve_forever()
+                return
+            tls_port = int(os.environ.get("MACHINE_DASHBOARD_TLS_PORT","18889"))
+            with tls_listener(HOST,cert,os.environ.get("MACHINE_DASHBOARD_TLS_KEY"),tls_port) as secure:
+                threading.Thread(target=secure.serve_forever,daemon=True).start()
+                logger.info("dashboard.https.started port=%s",tls_port)
+                try:
+                    server.serve_forever()
+                finally:
+                    secure.shutdown()
         finally:
             stopped.set()
             monitor.join()

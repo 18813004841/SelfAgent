@@ -65,6 +65,7 @@ export function mountBuildChat(request, onSubmitted, scope) {
   const root = document.querySelector("#build-chat");
   const find = id => root.querySelector("#bc-" + id);
   const panel = find("panel"), status = find("status"), thread = find("thread");
+  panel.classList.add("chat-request");
   const list = find("list"), ask = find("ask"), query = find("query");
   const view = createChatView({log: thread, input: query, form: ask, status});
   let cards = [], editable = false, busy = false;
@@ -151,7 +152,7 @@ export function mountBuildChat(request, onSubmitted, scope) {
         const missing = !rebuild && mode.fields.find(f => !allowsEmpty(f) && !f.value.trim());
         if (missing) {
           status.textContent = "请填写 " + missing.name;
-          const row = panel.querySelector('.bc-field[data-field="' + CSS.escape(missing.name) + '"]');
+          const row = panel.querySelector('.cc-field[data-field="' + CSS.escape(missing.name) + '"]');
           const details = row?.closest("details");
           if (details) details.open = true;
           row?.querySelector("input,textarea,select")?.focus();
