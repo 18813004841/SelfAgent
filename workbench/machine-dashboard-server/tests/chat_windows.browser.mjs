@@ -484,13 +484,23 @@ async function analysis() {
 }
 
 async function jenkins() {
+  const runs = [];
   await check("jenkins", "#bc-query", (path, body) => {
-    assert.equal(body, null, "Matching a Jenkins card must not submit a build");
+    if (path === "/api/jenkins/cards/last-values") {
+      assert.deepEqual(body, {id:"build", revision:1, mode:"test"});
+      return {values:{"版本号":"2.0","渠道":"QA","清理":"false","说明":"cached"}};
+    }
+    if (path === "/api/jenkins/cards/run") {
+      runs.push(body);
+      return {job:"https://example.invalid/job/"};
+    }
+    if (path === "/api/jenkins/cards/history") return {items:[], more:false};
+    assert.equal(body, null);
     if (path === "/api/auth/session") return {user:{modules:["manage"]}};
     if (path === "/api/jenkins") return {servers:[]};
     if (path === "/api/jenkins/cards/progress") return {items:[]};
     if (path === "/api/jenkins/cards") return {cards:[{
-      id:"build", name:"37包", aliases:"示例", modes:{test:{url:"https://example.invalid/job/", skipped:[], fields:[
+      id:"build", revision:1, name:"37包", aliases:"示例", modes:{test:{url:"https://example.invalid/job/", skipped:[], fields:[
         {name:"版本号",kind:"string",value:"1.0",required:true},
         {name:"渠道",kind:"choice",choices:["QA","dev"],value:"QA",required:true},
         {name:"清理",kind:"boolean",value:"false",required:true},
@@ -507,6 +517,15 @@ async function jenkins() {
     await page.getByLabel("渠道：").selectOption("dev");
     await page.getByLabel("清理：").check();
     await page.getByLabel("说明：").fill("test");
+    await page.getByRole("button", {name:"Rebuild"}).click();
+    await page.locator("#bc-status").getByText(/已回填/).waitFor();
+    assert.equal(runs.length, 0);
+    assert.equal(await page.getByLabel("版本号：").inputValue(), "2.0");
+    await page.getByLabel("版本号：").fill("2.1");
+    await page.getByRole("button", {name:"运行测试包"}).click();
+    await page.locator("#bc-thread").getByText(/已提交/).waitFor();
+    assert.deepEqual(runs, [{id:"build", revision:1, mode:"test",
+      values:{"版本号":"2.1","渠道":"QA","清理":"false","说明":"cached"}}]);
     await input.fill(longText);
     await input.press("Enter");
     await page.locator("#bc-thread").getByText(/未找到匹配项/).waitFor();

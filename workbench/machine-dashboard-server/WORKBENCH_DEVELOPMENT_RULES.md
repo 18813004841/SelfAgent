@@ -156,6 +156,7 @@ except Exception:
 
 | 日期 | 变更 | 依据 |
 | --- | --- | --- |
+| 2026-12-22 | 智能打包确认入队后，在工作台 SQLite 按卡片和模式覆盖保存最近一次普通参数，供 manage 用户共享。Rebuild 仅回填同一任务的参数，不查 Jenkins。用户确认或修改后点击运行才提交。 | [智能打包](src/core/jenkins_cards.py)、[页面](web/assets/js/pages/jenkins-cards.js) |
 | 2026-12-18 | 智能打包卡片可选择或输入一个分组，随卡片保存。候选卡片按组显示，缺省归入「未分组」，名称和别名匹配规则不变。 | [卡片编辑器](web/assets/js/pages/jenkins-card-editor.js)、[智能打包](web/assets/js/pages/jenkins-cards.js) |
 | 2026-12-18 | Jenkins 卡片编辑器只清空当前模式的地址和参数，保存卡片时生效，至少保留一种模式。 | [卡片编辑器](web/assets/js/pages/jenkins-card-editor.js) |
 | 2026-12-18 | GM 写操作结束后收起操作区，保留返回或待核实提示，允许展开详情。 | [K1 GM](docs/k1-gm.md) |

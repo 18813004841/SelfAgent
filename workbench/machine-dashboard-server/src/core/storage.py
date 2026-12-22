@@ -102,6 +102,10 @@ def connect():
       card_id TEXT NOT NULL, card_name TEXT NOT NULL, mode TEXT NOT NULL,
       job TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
     );
+    CREATE TABLE IF NOT EXISTS jenkins_last_parameters (
+      card_id TEXT NOT NULL, mode TEXT NOT NULL, job TEXT NOT NULL, values_json TEXT NOT NULL,
+      PRIMARY KEY (card_id, mode)
+    );
     CREATE TABLE IF NOT EXISTS jenkins_build_cards (
       id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL, payload TEXT NOT NULL
     );

@@ -304,54 +304,50 @@ def stop(body, user):
     return {'message': '已发送取消排队请求' if state == 'QUEUED' else '已发送停止构建请求'}
 
 
-def _previous_build(mode):
-    if not mode:
-        raise ValueError('未配置测试包任务')
-    base, job, _ = target(mode['url'])
-    try:
-        previous = exchange(base, job + 'lastBuild/api/json?tree=number,actions[parameters[name,value]]')
-    except JenkinsNotFound:
-        raise ValueError('找不到该任务的上次构建，请先正常运行一次') from None
-    number = previous.get('number')
-    if type(number) is not int or number < 1:
-        raise ValueError('无法确认上次构建编号')
-    values = {}
-    for action in previous.get('actions') or []:
-        for parameter in (action or {}).get('parameters') or []:
-            name, value = parameter.get('name'), parameter.get('value')
-            if not isinstance(name, str) or name in values or SECRET.search(name) or not isinstance(value, (str, bool)):
-                raise ValueError('上次构建存在无法安全复用的参数，请使用正常运行')
-            values[name] = str(value).lower() if isinstance(value, bool) else value
-    if not values:
-        raise ValueError('上次构建没有可复用的参数')
-    current = validate(mode, values)
-    if current['skipped']:
-        raise ValueError('存在不能自动复用的参数，请使用正常运行')
-    return number, values
-
-
-def run(body, username, *, rebuild=False):
+def _selected_mode(body):
     if body.get('mode') not in ('test', 'release'):
         raise ValueError('请选择测试包或正式包')
     card = next((c for c in cards() if c['id'] == body.get('id')), None)
     if not card or card['revision'] != body.get('revision'):
         raise ValueError('卡片已更新，请刷新后重新确认')
-    mode = card['modes'].get(body.get('mode'))
-    if rebuild:
-        if body['mode'] != 'test':
-            raise ValueError('仅测试包支持 Rebuild')
-        source, values = _previous_build(mode)
-    else:
-        values = body.get('values')
-        current = validate(mode, values)
-        for field in current['fields']:
-            if not field['allowEmpty'] and not field['value'].strip():
-                raise ValueError(f"请填写 {field['name']}")
+    mode = card['modes'].get(body['mode'])
+    if not mode:
+        raise ValueError('该卡片未配置所选模式')
+    return card, mode
+
+
+def last_values(body):
+    card, mode = _selected_mode(body)
+    with closing(storage.connect()) as db:
+        row = db.execute('SELECT values_json FROM jenkins_last_parameters '
+                         'WHERE card_id=? AND mode=? AND job=?',
+                         (card['id'], body['mode'], mode['url'])).fetchone()
+    if not row:
+        raise ValueError('该任务暂无缓存参数，请先在智能打包中运行一次')
+    values = json.loads(row['values_json'])
+    fields = mode['fields']
+    if set(values) != {f['name'] for f in fields}:
+        raise ValueError('任务参数已变化，请手动填写并运行一次')
+    for field in fields:
+        name = field['name']
+        value = values[name]
+        if (SECRET.search(name) or not isinstance(value, str)
+                or (field['kind'] == 'choice' and value not in field['choices'])
+                or (field['kind'] == 'boolean' and value not in ('true', 'false'))):
+            raise ValueError('缓存参数已失效，请手动填写并运行一次')
+    return dict(values=values)
+
+
+def run(body, username):
+    card, mode = _selected_mode(body)
+    values = body.get('values')
+    current = validate(mode, values)
+    for field in current['fields']:
+        if not field['allowEmpty'] and not field['value'].strip():
+            raise ValueError(f"请填写 {field['name']}")
     base, job, _ = target(mode['url'])
     queue = exchange(base, job + 'buildWithParameters', values)
     result = {'job': job, 'queue': queue}
-    if rebuild:
-        result['source'] = source
     queue_id = int(queue.rstrip('/').rsplit('/', 1)[-1]) if queue else 0
     if not queue_id:
         result['warning'] = '构建已提交，Jenkins 未返回队列号，请前往任务页查询进度。'
@@ -359,6 +355,9 @@ def run(body, username, *, rebuild=False):
         with closing(storage.connect()) as db, db:
             db.execute('INSERT INTO jenkins_build_history(username,card_id,card_name,mode,job,queue_id) '
                        'VALUES (?,?,?,?,?,?)', (username, card['id'], card['name'], body['mode'], job, queue_id))
+            db.execute('INSERT INTO jenkins_last_parameters(card_id,mode,job,values_json) VALUES (?,?,?,?) '
+                       'ON CONFLICT(card_id,mode) DO UPDATE SET job=excluded.job,values_json=excluded.values_json',
+                       (card['id'], body['mode'], job, json.dumps(values, ensure_ascii=False)))
     except (sqlite3.Error, OSError):
-        result['warning'] = '构建已提交，但历史记录保存失败，请勿重复提交。'
+        result['warning'] = '构建已提交，但历史记录和参数缓存保存失败，请勿重复提交。'
     return result

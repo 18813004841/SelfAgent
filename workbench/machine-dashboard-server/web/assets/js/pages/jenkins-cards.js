@@ -148,8 +148,9 @@ export function mountBuildChat(request, onSubmitted, scope) {
         details.append(element("summary", "参数详情 · 另有 " + extra.length + " 项可修改"), groups(extra));
         panel.append(details);
       }
-      function submit(rebuild) {
-        const missing = !rebuild && mode.fields.find(f => !allowsEmpty(f) && !f.value.trim());
+      const task = {id: card.id, revision: card.revision, mode: active};
+      function submit() {
+        const missing = mode.fields.find(f => !allowsEmpty(f) && !f.value.trim());
         if (missing) {
           status.textContent = "请填写 " + missing.name;
           const row = panel.querySelector('.cc-field[data-field="' + CSS.escape(missing.name) + '"]');
@@ -160,14 +161,13 @@ export function mountBuildChat(request, onSubmitted, scope) {
         }
         if (active === "release" && !window.confirm("确认提交「" + card.name + "」正式包？")) return;
         perform("正在提交，请勿重复点击…", async () => {
-          const payload = {id: card.id, revision: card.revision, mode: active};
-          if (!rebuild) payload.values = Object.fromEntries(mode.fields.map(f => [f.name, f.value]));
-          const result = await api(rebuild ? "/rebuild" : "/run", payload);
+          const values = Object.fromEntries(mode.fields.map(f => [f.name, f.value]));
+          const result = await api("/run", {...task, values});
           const link = element("a", result.queue ? "查看队列" : "查看任务");
           link.href = result.queue || result.job;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
-          say(card.name + " · " + (rebuild ? "Rebuild #" + result.source : labels[active]) + " 已提交").append(" ", link);
+          say(card.name + " · " + labels[active] + " 已提交").append(" ", link);
           panel.replaceChildren();
           status.textContent = result.warning || "";
           onSubmitted();
@@ -175,12 +175,15 @@ export function mountBuildChat(request, onSubmitted, scope) {
         });
       }
       const actions = element("div", "", "bc-row");
-      actions.append(button("运行" + labels[active], () => submit(false), true));
-      if (active === "test") {
-        const rebuild = button("Rebuild", () => submit(true));
-        rebuild.title = "直接复用该 Job 上次构建的参数，忽略当前输入";
-        actions.append(rebuild, element("small", "沿用该 Job 上次构建的参数，忽略当前输入", "muted"));
-      }
+      const runLabel = "运行" + labels[active];
+      const rebuild = button("Rebuild", () => perform("正在读取上次参数…", async () => {
+        const {values} = await api("/last-values", task);
+        for (const field of mode.fields) field.value = values[field.name];
+        render();
+        status.textContent = "已回填上次参数，尚未提交。核对或修改后点击「" + runLabel + "」。";
+      }));
+      actions.append(button(runLabel, submit, true), rebuild,
+        element("small", "Rebuild 仅回填智能打包上次提交的参数，会覆盖当前输入。", "muted"));
       panel.append(actions);
     }
     render();

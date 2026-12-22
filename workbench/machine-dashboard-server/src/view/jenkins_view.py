@@ -33,7 +33,7 @@ def account_view(ctx):
 
 @router.route('GET', '/api/jenkins/cards', '/api/jenkins/cards/history', '/api/jenkins/cards/progress')
 @router.route('POST', '/api/jenkins/cards/import', '/api/jenkins/cards/save', '/api/jenkins/cards/run',
-              '/api/jenkins/cards/stop', '/api/jenkins/cards/rebuild')
+              '/api/jenkins/cards/stop', '/api/jenkins/cards/last-values')
 def cards_view(ctx):
     from core import jenkins_cards
     from core.permissions import role_at_least
@@ -59,8 +59,10 @@ def cards_view(ctx):
             data = dict(cards=jenkins_cards.save(ctx.body))
         elif action == 'stop':
             data = jenkins_cards.stop(ctx.body, user)
-        else:
-            data = jenkins_cards.run(ctx.body, user['username'], rebuild=action == 'rebuild')
+        elif action == 'last-values':
+            data = jenkins_cards.last_values(ctx.body)
+        elif action == 'run':
+            data = jenkins_cards.run(ctx.body, user['username'])
             if data.get('warning'):
                 logger.warning('jenkins.cards.history.failed user=%s card=%s', user.get('id'), ctx.body.get('id'))
         logger.info('jenkins.cards.end action=%s user=%s card=%s', action, user.get('id'), ctx.body.get('id'))

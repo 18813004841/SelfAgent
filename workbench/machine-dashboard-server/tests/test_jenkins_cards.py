@@ -56,33 +56,32 @@ class CardTests(unittest.TestCase):
         self.assertEqual(code, status, result)
         return result
 
-    def test_rebuild_uses_job_values_only(self):
-        definitions = self.fake('', '')['property'][0]['parameterDefinitions']
-        definitions.pop(1)  # Job without a secret parameter
-        previous = [dict(name='Version', value='37'), dict(name='Channel', value='B'),
-                    dict(name='Debug', value=False)]
-
-        def remote(base, url, values=None):
-            if 'lastBuild/api/json' in url:
-                return dict(number=6631, actions=[None, dict(parameters=previous)])
-            if values is not None:
-                return self.fake(base, url, values)
-            return dict(buildable=True, property=[dict(parameterDefinitions=definitions)])
-
-        with patch.object(cards, 'exchange', remote):
-            mode = self.call('/import', dict(url=self.job))['mode']
-            card = self.call('/save', dict(name='37包', aliases='', modes=dict(test=mode)))['cards'][0]
-            body = dict(id=card['id'], revision=1, mode='test', values={'Version':'999'})
-            result = self.call('/rebuild', body, role='user')
-            self.assertEqual(result['source'], 6631)
-            self.assertEqual(self.call('/history')['items'][0]['queue_id'], 42)
-            self.call('/rebuild', dict(body, mode='release'), status=400)
-            previous.pop()
-            self.call('/rebuild', body, status=400)
-            previous.clear()
-            self.call('/rebuild', body, status=400)
-        self.assertEqual(self.posted, [(self.job + 'buildWithParameters',
-                                        dict(Version='37', Channel='B', Debug='false'))])
+    def test_rebuild_reads_only_latest_accepted_values_per_card_and_mode(self):
+        mode = self.call('/import', dict(url=self.job))['mode']
+        card = self.call('/save', dict(name='Patch', aliases='', modes=dict(test=mode, release=mode)))['cards'][0]
+        body = dict(id=card['id'], revision=1, mode='release')
+        test = dict(body, mode='test')
+        values = dict(Version='37', Channel='B', Debug='false')
+        self.call('/last-values', body, status=400)
+        self.call('/run', dict(body, values=values))
+        self.call('/last-values', test, status=400)
+        self.call('/run', dict(test, values=values))
+        edited = dict(values, Version='38', Debug='true')
+        self.call('/run', dict(body, values=edited))
+        with patch.object(cards, 'exchange', side_effect=RuntimeError('offline')) as remote:
+            self.call('/run', dict(body, values=values), status=409)
+            remote.reset_mock()
+            self.assertEqual(self.call('/last-values', body, role='user')['values'], edited)
+            self.assertEqual(self.call('/last-values', test)['values'], values)
+            self.call('/last-values', dict(body, revision=0), status=400)
+            remote.assert_not_called()
+        self.assertEqual(len(self.posted), 3)
+        self.assertEqual(len(self.call('/history')['items']), 3)
+        other = self.call('/save', dict(name='Other', aliases='', modes=dict(release=mode)))['cards'][0]
+        self.call('/last-values', dict(body, id=other['id']), status=400)
+        mode['url'] = self.job + 'job/other/'
+        self.call('/save', dict(card, modes=dict(release=mode)))
+        self.call('/last-values', dict(body, revision=2), status=400)
 
     def test_card_group(self):
         mode = self.call('/import', dict(url=self.job))['mode']
