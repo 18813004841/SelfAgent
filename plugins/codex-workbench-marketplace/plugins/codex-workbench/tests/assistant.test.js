@@ -84,6 +84,113 @@ async function start(t,project){
  return {s,call,params,replies,emit};
 }
 
+test('reproduction uses a reversible comparison plan and keeps current account and server',async t=>{
+ const project=fixture(t);
+ const {s,call,params}=await start(t,project);
+ assert.match(params.developerInstructions,/优先自行复现/);
+ assert.ok(params.dynamicTools.find(x=>x.name==='skydive_run').inputSchema.properties.reproduce);
+ const actions=[];
+ s.agent.handle=async args=>{
+  actions.push(args);
+  if(args.action==='load')return {root:project.root,branch:'master',mode:'custom',server:'https://old.invalid/',account:'new'};
+  if(args.action==='feedback')return {ready:true,report:'已复现，人物正常'};
+  return {state:'running',feedbackId:'fixture'};
+ };
+ await call('skydive_run',{reproduce:true,text:'保持当前账号和服务器，不建号、不切服。打开装扮，对比切换页签和图鉴返回后的城堡显示'});
+ const [req]=s.poll().requests;
+ const values=Object.fromEntries(req.card.fields.map(f=>[f.id,f.default]));
+ assert.match(values.text,/首次异常步骤/);
+ assert.equal(values.server,'当前服务器');
+ assert.equal(values.account,'当前账号');
+ assert.deepEqual(actions.map(x=>x.action),['load']);
+ s.respond(req.id,'accept',values);
+ await settle();
+ assert.equal(actions[1].mode,'current');
+ assert.equal(actions[1].account,'current');
+ assert.equal(actions[1].text,values.text);
+ const result=JSON.parse((await call('skydive_feedback')).contentItems[0].text);
+ assert.match(result.nextStep,/复现只完成现象验证/);
+ assert.match(result.nextStep,/结束前自检/);
+ assert.match(params.developerInstructions,/单个工具失败只阻塞该路径/);
+ assert.equal(result.report,'已复现，人物正常');
+});
+
+test('debugger timeout leaves source analysis available and guides the next check',async t=>{
+ const project=fixture(t);
+ const {s,call}=await start(t,project);
+ s.agent.unity.confirm=async()=>project;
+ s.trace.call=async()=>{throw Error('Debugger connection timed out');};
+ const failed=await call('unity_trace_attach');
+ assert.equal(failed.success,false);
+ assert.match(failed.contentItems[0].text,/unity_source_read/);
+ const result=await s.agent.unity.call('unity_source_read',{file:'Assets/Example.cs',line:2});
+ assert.match(JSON.stringify(result),/OnShow/);
+});
+
+test('unsupported preflight uses a player observation card instead of a ready button',async t=>{
+ const {s,call,replies}=await start(t,fixture(t));
+ s.agent.handle=async()=>({state:'manual',reason:'unsupported',message:'当前版本不支持'});
+ await call('skydive_status');
+ await call('analysis_confirm_operation',{instruction:'请打开背包'});
+ const [req]=s.poll().requests;
+ assert.equal(req.method,'assistant/player');
+ assert.match(req.card.description,/打开背包/);
+ s.respond(req.id,'accept',{observation:'背包已显示'});
+ await settle();
+ assert.match(replies.get(502).contentItems[0].text,/背包已显示/);
+});
+
+test('quota handoff waits for player feedback and disables further automation this turn',async t=>{
+ const {s,call,replies}=await start(t,fixture(t));
+ const calls=[];
+ s.agent.handle=async args=>{
+  calls.push(args.action);
+  if(args.action==='load')return {branch:'master'};
+  return {state:'manual',reason:'quota',message:'额度用尽'};
+ };
+ await call('skydive_run',{text:'打开装扮'});
+ const [request]=s.poll().requests;
+ s.respond(request.id,'accept',Object.fromEntries(request.card.fields.map(f=>[f.id,f.default])));
+ await settle();
+ const [manual]=s.poll().requests;
+ assert.equal(manual.method,'assistant/player');
+ assert.match(manual.card.description,/打开装扮/);
+ s.respond(manual.id,'accept',{observation:'城堡未显示'});
+ await settle();
+ assert.match(replies.get(501).contentItems[0].text,/城堡未显示/);
+ await call('skydive_run',{text:'重试'});
+ assert.deepEqual(calls,['load','run']);
+});
+
+test('network tools require a confirmed project and bounded watch parameters',async t=>{
+ const project=fixture(t,false);
+ const dir=path.join(project.root,'Game/Assets/Editor/NetworkAnalysis');
+ fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'NetworkWatchBridge.cs'),'');
+ fs.writeFileSync(path.join(project.root,'Game/Tools/UnityTracepoint/network_watch.py'),'');
+ const {s,call,params}=await start(t,project);
+ assert.equal(params.dynamicTools.filter(tool=>tool.name.startsWith('network_')).length,7);
+ const calls=[];
+ s.agent.unity.network.run=async(root,id,op,args)=>{
+  calls.push({root,id,op,args});
+  return {status:op==='start'?'watching':'stopped'};
+ };
+ await call('network_start',{fields:true});
+ s.respond(s.poll().requests[0].id,'accept',{root:project.root});
+ await settle();
+ const [req]=s.poll().requests;
+ assert.equal(req.method,'assistant/network');
+ const values={type:'Watcher',filter:'item',limit:50,seconds:5};
+ assert.throws(()=>s.respond(req.id,'accept',{...values,seconds:999}),/时长/);
+ assert.equal(calls.length,0);
+ s.respond(req.id,'accept',values);
+ await settle();
+ assert.deepEqual(calls[0].args,{...values,fields:false,stack:false});
+ s.agent.cancel();
+ assert.equal(calls[1].op,'stop');
+ assert.equal(calls[0].id,calls[1].id);
+});
+
 test('assistant routes tool results back to the same turn and completes',async t=>{
  const project=fixture(t);
  const {s,call,params,emit,replies}=await start(t,project);
@@ -202,4 +309,55 @@ test('declining project prevents access for this turn, unrelated questions need 
  assert.equal(replies.get(501).success,false);
  assert.equal((await call('profiler_start',{marker:'Demo'})).success,false);
  assert.equal(s.poll().requests.length,0);
+});
+
+test('confirmed project exposes resource names, serialized assets and text tables only',async t=>{
+ const project=fixture(t);
+ const {s,params}=await start(t,project);
+ assert.match(params.developerInstructions,/scope=editor/);
+ s.agent.unity.selected=project;
+ const write=(name,value)=>{
+  const file=path.join(project.root,name);
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(file,value);
+ };
+ write('Game/Assets/City.prefab','m_Name: CastleTest');
+ write('Game/Assets/Collector.asset','prefabName: CastleTest');
+ write('Game/Assets/Fake.asset','binary\0data');
+ write('DBConfig/City/city','message CastleTest');
+ write('Design/City.json','{"id":"CastleTest"}');
+ write('Game/Assets/City.csv','id,CastleTest');
+ write('DBConfig/Other.bin','CastleTest');
+ const search=args=>s.agent.unity.call('unity_source_search',{query:'CastleTest',...args});
+ assert.equal((await search({})).matches.length,0);
+ assert.equal((await search({scope:'resource'})).matches.length,2);
+ assert.deepEqual((await search({scope:'resource',mode:'name',query:'City'})).matches,['Assets/City.prefab']);
+ assert.equal((await search({scope:'config'})).matches.length,3);
+ const read=file=>s.agent.unity.call('unity_source_read',{file,line:1});
+ for(const file of ['DBConfig/City/city','Design/City.json','Assets/Collector.asset'])assert.match((await read(file)).lines[0],/CastleTest/);
+ for(const file of ['Assets/../Other.json','Assets/Fake.asset','DBConfig/Other.bin','Library/EditorInstance.json'])await assert.rejects(read(file));
+ await assert.rejects(search({scope:'config',directory:'DBConfig/..'}));
+ await assert.rejects(search({scope:'config',directory:'--files'}));
+ await assert.rejects(search({scope:'bogus'}));
+});
+
+test('editor search verifies project and returns error context with masked credentials',async t=>{
+ const project=fixture(t);
+ const {s}=await start(t,project);
+ s.agent.unity.selected=project;
+ const previous=process.env.LOCALAPPDATA;
+ t.after(()=>{if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;});
+ process.env.LOCALAPPDATA=project.root;
+ const dir=path.join(project.root,'Unity','Editor');
+ fs.mkdirSync(dir,{recursive:true});
+ const log=game=>fs.writeFileSync(path.join(dir,'Editor.log'),'Successfully changed project path to: '+game+'\r\n\r\n找不到加载Key: CastleTest\r\naccess_token=privateValue\r\nPreview:LoadCastle\r\nCityView:Show\r\n\r\nunrelated');
+ const search=()=>s.agent.unity.call('unity_source_search',{scope:'editor',query:'LoadCastle'});
+ log(path.join(project.root,'Game2'));
+ await assert.rejects(search(),/工程/);
+ log(path.join(project.root,'Game'));
+ const r=await search();
+ assert.equal(r.matchingLines,1);
+ assert.match(r.matches[0],/找不到加载Key/);
+ assert.match(r.matches[0],/CityView:Show/);
+ assert.doesNotMatch(r.matches[0],/privateValue|unrelated/);
 });

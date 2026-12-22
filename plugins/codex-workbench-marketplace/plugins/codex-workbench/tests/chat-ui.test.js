@@ -54,11 +54,12 @@ function mount(tools){
   return {
    value:'',textContent:'',children:[],scrollHeight:100,clientHeight:100,scrollTop:0,
    showModal(){this.open=true;},close(){this.open=false;},
-   setAttribute(){},addEventListener(){},focus(){},classList:{remove(){},toggle(){}},
+   setAttribute(name,value){this[name]=value;},addEventListener(){},focus(){},classList:{remove(){},toggle(){}},
    before(tray,pick,picker){Object.assign(this,{tray,pick,picker});},
    append(...nodes){this.children.push(...nodes);},
    replaceChildren(...nodes){this.children=nodes;},
    querySelector(selector){
+    if(selector==='.codex-images')return null;
     assert.equal(selector,'button[type=submit]');
     return this.submitButton??=element();
    },
@@ -109,7 +110,7 @@ function mount(tools){
   document,window,performance,setTimeout,clearTimeout,FileReader,atob,TextDecoder
  });
  return {
-  $,calls,timers,
+  $,calls,timers,body:document.body,
   submit:(form,input,value)=>{
    $(input).value=value;
    return $(form).onsubmit({preventDefault(){}});
@@ -118,6 +119,72 @@ function mount(tools){
   close:()=>emit('pagehide',{persisted:false})
  };
 }
+
+test('assistant pauses, resumes in the same thread and sends a replacement draft',async()=>{
+ let active=false,interrupted=false;
+ const {$,calls,submit,close}=mount({
+  assistant_send:()=>{active=true;},
+  assistant_pause:()=>{active=false;interrupted=true;},
+  assistant_poll:()=>{
+   const events=interrupted?[{seq:1,type:'state',text:'本轮interrupted'}]:[];
+   interrupted=false;
+   return {threadId:'thread',active,events};
+  }
+ });
+ const field=$('assistant-message'),button=$('assistant-form').querySelector('button[type=submit]');
+ const click=async(value='')=>{await submit('assistant-form','assistant-message',value);await settle();};
+ await click('排查问题');
+ assert.equal(button['data-action'],'pause');
+ assert.equal(button.disabled,false);
+ assert.equal(button.formNoValidate,true);
+ await click();
+ assert.equal(button['data-action'],'resume');
+ assert.equal(button.formNoValidate,true);
+ await click();
+ assert.equal(button['data-action'],'pause');
+ await click();
+ field.value='改查资源';
+ field.oninput();
+ assert.equal(button['data-action'],'send');
+ assert.equal(button.formNoValidate,false);
+ field.value='';
+ field.oninput();
+ assert.equal(button['data-action'],'resume');
+ await click('改查资源');
+ const sent=calls.filter(([name])=>name==='assistant_send').map(([,args])=>args.text);
+ assert.equal(sent.length,3);
+ assert.match(sent[1],/继续上次暂停/);
+ assert.equal(sent[2],'改查资源');
+ assert.equal(calls.filter(([name])=>name==='assistant_start').length,1);
+ assert.equal(calls.filter(([name])=>name==='assistant_pause').length,2);
+ close();
+});
+
+test('超级助手 pastes two images, sends them in order and previews them after polling',async()=>{
+ const {$,calls,submit,body,close}=mount({
+  assistant_poll:()=>({threadId:'thread',active:false,events:[{seq:1,type:'delta',text:'已收到'}]})
+ });
+ $('features').children[3].onclick();
+ await settle();
+ const field=$('assistant-message');
+ const files=['iVBORw0KGgo=','iVBORw0KGgoA'].map((data,i)=>({name:i+'.png',size:8+i,type:'image/png',data}));
+ await field.onpaste({preventDefault(){},clipboardData:{files}});
+ await settle();
+ await submit('assistant-form','assistant-message','');
+ await settle();
+ const urls=files.map(f=>'data:image/png;base64,'+f.data);
+ assert.deepEqual(Array.from(calls.find(([name])=>name==='assistant_send')[1].images),urls);
+ assert.equal(field.tray.children.length,0);
+ const gallery=$('assistant-chat').children[0].children[0];
+ assert.deepEqual(gallery.children.map(button=>button.children[0].src),urls);
+ gallery.children[1].onclick();
+ const dialog=body.children.at(-1);
+ assert.equal(dialog.open,true);
+ assert.equal(dialog.children[0].src,urls[1]);
+ dialog.children[1].onclick();
+ assert.equal(dialog.open,false);
+ close();
+});
 
 test('超级助手 routes all goals to its own thread and preserves the game draft',async()=>{
  const {$,calls,submit}=mount({
@@ -144,6 +211,7 @@ test('超级助手 routes all goals to its own thread and preserves the game dra
   ['assistant_health','assistant_start','assistant_send','assistant_poll']);
  assert.equal(calls.some(([name])=>name.startsWith('game_')),false);
  assert.equal($('assistant-chat').children.length,2);
+ assert.equal($('assistant-form').querySelector('button[type=submit]')['data-action'],'send');
  await $('assistant-new').onclick();
  assert.equal($('assistant-chat').children.length,0);
  $('assistant-back').onclick();
@@ -415,6 +483,21 @@ test('free-form goals always open local parameter controls before dispatch',asyn
  }
 });
 
+test('unsupported Skydive hands game test to player and routes replies to discussion',async()=>{
+ const config={root:'D:/Game',branch:'master',mode:'current',server:'当前服务器'};
+ const {$,calls,submit}=mount({game_test:args=>args.action==='load'?config:
+  {config,state:'manual',reason:'unsupported',message:'请玩家操作 Unity'},game_poll:()=>({active:false,events:[]})});
+ $('features').children[2].onclick();
+ await settle();
+ await submit('game-form','game-message','打开背包');
+ await $('game-test').onsubmit({preventDefault(){}});
+ assert.equal($('game-mode-chat').value,'talk');
+ assert.equal($('game-engine').textContent,'玩家操作');
+ await submit('game-form','game-message','我打开了背包');
+ assert.equal(calls.filter(([n,a])=>n==='game_test'&&a.action==='run').length,1);
+ assert.ok(calls.some(([n])=>n==='game_send'));
+});
+
 test('questions, progress reports and explicit discussion never launch level tasks',async()=>{
  for(const text of ['怎么跑到主堡10级？','跑到主堡10级要多久','跑到主堡10级后闪退','不要跑到主堡10级','跑到主堡10级']){
   const {$,calls,submit}=mount({game_poll:()=>({active:false,events:[]})});
@@ -560,6 +643,8 @@ for(const [tool,form,input,log,reset] of [
   await submit(form,input,'重试');
   await settle();
   assert.deepEqual(sent[1],{...sent[0],text:'重试'});
+  const gallery=$(log).children.at(-1).children[0];
+  assert.equal(gallery.children[0].children[0].src,sent[1].images[0]);
   assert.equal(field.tray.children.length,0);
   assert.equal(field.required,true);
   assert.match($(log).children.at(-1).textContent,/记录\.txt/);

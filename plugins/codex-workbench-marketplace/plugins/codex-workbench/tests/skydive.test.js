@@ -2,6 +2,33 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {createBridge}=require('../features/skydive');
+test('only a confirmed new run can cold start and never resends a task',async()=>{
+ const calls=[];
+ const dispatch=createBridge(async ([op])=>{
+  calls.push(op);
+  return {status:'offline',ensure:'editing',file:'Skydive running.'}[op];
+ });
+ assert.equal((await dispatch('status')).state,'offline');
+ assert.deepEqual(calls,['status']);
+ assert.equal((await dispatch('run','打开背包')).state,'running');
+ assert.deepEqual(calls,['status','status','ensure','file']);
+});
+test('unsupported or exhausted Skydive hands off without typing into Unity',async()=>{
+ for(const [initial,next] of [['quota'],['unsupported'],['missing'],['offline','quota'],['offline','unavailable'],['hidden','quota']]){
+  const calls=[];
+  const dispatch=createBridge(async ([op])=>{calls.push(op);return op==='status'?initial:next;});
+  const result=await dispatch('run','打开背包');
+  assert.equal(result.state,'manual');
+  assert.equal(result.reason,next||initial);
+  assert.deepEqual(calls,next?['status',initial==='offline'?'ensure':'wake']:['status']);
+ }
+});
+test('a draft discovered after startup is preserved',async()=>{
+ const calls=[];
+ const dispatch=createBridge(async ([op])=>{calls.push(op);return {status:'offline',ensure:'draft','check-file':'Different draft'}[op];});
+ await assert.rejects(dispatch('run','检查装扮'),/草稿/);
+ assert.deepEqual(calls,['status','ensure','check-file']);
+});
 test('draft recovery compares first and never falls back to a fresh send',async()=>{
  let state='draft',match=false;
  const calls=[];

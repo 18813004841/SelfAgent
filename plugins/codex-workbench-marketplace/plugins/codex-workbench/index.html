@@ -330,6 +330,8 @@ html:has(#frontend-function[open]){overflow:hidden}
 #assistant-tools{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #assistant-form button:disabled{opacity:.5;cursor:default}
 #assistant #assistant-form button[type=submit]{font-size:21px;cursor:pointer}
+#assistant-form button[data-action=pause]::after{content:'';width:5px;height:12px;border-inline:3px solid currentColor;box-sizing:content-box}
+#assistant-form button[data-action=resume]::after{content:'';margin-left:2px;border-left:11px solid currentColor;border-block:7px solid transparent}
 #assistant #assistant-form:focus-within{border-color:#807c93}
 @media(max-width:600px){
  #assistant .analysis-bar{gap:5px}
@@ -536,7 +538,6 @@ html:has(#frontend-function[open]){overflow:hidden}
   <div class="analysis-actions">
    <button id="assistant-gm" aria-haspopup="dialog">K1 GM</button>
    <button id="assistant-bind" title="与代码辅助分析共用工程绑定">绑定工程</button>
-   <button id="assistant-pause" disabled title="暂停助手，已投递的外部任务会继续运行">暂停</button>
    <button id="assistant-new">新建对话</button>
   </div>
  </header>
@@ -575,6 +576,8 @@ html:has(#frontend-function[open]){overflow:hidden}
   <div class="analysis-history" id="assistant-history" tabindex="0" role="region" aria-label="对话记录"><div class="analysis-flow">
    <div id="assistant-empty"><h2>今天想完成什么？</h2><p>说说你的目标，或添加文件一起分析。</p>
     <details id="assistant-guide"><summary>助手可以调用哪些工具？</summary>
+     <p><b>网络监听</b>　按协议查看 HTTP 和推送消息，支持脱敏字段、发送方法栈及客户端处理时间统计。</p>
+     <p><b>工程检索</b>　只读查询源码、Prefab、Asset 和配置表，从当前工程的 Editor.log 提取报错及调用栈。</p>
      <p><b>堆栈监听</b>　定位 C# 源码行，记录游戏运行时谁调用了哪个方法。</p>
      <p><b>Profiler</b>　采集性能标记和帧耗时，分析卡顿。需要开启 Record。</p>
      <p><b>Skydive</b>　按目标启动、操作游戏，复现问题并回传结果。</p>
@@ -1609,7 +1612,7 @@ function showGameCard(action,fromComposer=true){
  }
  $('game-parameters').disabled=$('game-parameters').hidden=!run;
  $('game-heading').textContent=run?'确认运行参数':stop?'停止当前游戏测试？':'确认追加指令';
- $('game-hint').textContent=run?'Skydive 将共享屏幕，阅读任务文件并操作 Unity。执行反馈将自动发给本会话分析，下一步由你确认。请勿填写凭据。':
+ $('game-hint').textContent=run?'确认后按需启动 Skydive 并共享屏幕，执行反馈自动返回本会话。若不支持或额度用尽，将请玩家操作。请勿填写凭据。':
   stop?'将停止当前 Skydive 浮窗中的任务，聊天记录会保留。':'这条指令将发送到当前正在运行的 Skydive 任务。';
  $('game-goal-field').hidden=$('game-goal').disabled=stop;
  $('game-goal').required=action==='append';
@@ -1718,6 +1721,15 @@ function gameLock(value){
  gameSend.disabled=blocked||gameChat.active||gameChat.controller.busy();
 }
 let gameRound=null,reviewRound=null;
+function playerHandoff(data,goal){
+ endGameFeedback();
+ gameRunning=false;
+ $('game-engine').textContent='玩家操作';
+ $('game-mode-chat').value='talk';
+ gameEntry(data.message+' 请先确认自动任务已停止。只做未完成的可逆操作，不重复建号、切服或消耗资源。'+
+  (goal?'\n本次目标：'+goal:'')+'\n请在下方回复实际画面、已完成步骤或阻塞原因。已切换为仅讨论。');
+ updateGameAction();
+}
 function endGameFeedback(){
  gameChat.controller.stop('feedback');
  gameRound=reviewRound=null;
@@ -1730,6 +1742,7 @@ function watchGameFeedback(round){
   interval:3000,immediate:false,
   read:()=>completed||call('game_test',{action:'feedback',feedbackId:round.id}),
   async apply(data){
+   if(data.state==='manual'){playerHandoff(data,round.goal);return false;}
    showGameReport(round,data);
    showIssueReport(round,data);
    if(!data.ready){
@@ -1818,7 +1831,15 @@ async function gameAction(action,confirmed=null){
    $('game-summary').textContent=gameConfig.root?gameConfig.branch+' · '+gameConfig.server:'';
    if(action==='load')return true;
   }
-  const labels={idle:'空闲',draft:'有未发送草稿',editing:'正在编辑',running:'运行中'};
+  if(data.state==='manual'){
+   if(confirmed){
+    if(confirmed.fromComposer&&$('game-message').value===confirmed.draft)$('game-message').value='';
+    closeGameCard();
+   }
+   playerHandoff(data,args.text||gameRound?.goal);
+   return true;
+  }
+  const labels={idle:'空闲',offline:'未启动',hidden:'浮窗隐藏',draft:'有未发送草稿',editing:'正在编辑',running:'运行中'};
   gameRunning=data.state==='running';
   $('game-engine').textContent='Skydive · '+labels[data.state];
   if(action==='run'&&data.state==='draft'){
@@ -2387,7 +2408,7 @@ function createPluginChat({tool,log,history,form,input,continuous=false,canSend,
    if(draft.images?.length)args.images=draft.images;
    if(draft.files?.length)args.files=draft.files;
    await invoke('send',args);
-   if(!draft.feedback)view.append({role:'user',text:draft.label||draft.message});
+   if(!draft.feedback)view.append({role:'user',text:draft.label||draft.message,images:draft.images});
    onSent?.(draft);
    void watch();
   },
@@ -2444,21 +2465,28 @@ function createPluginChat({tool,log,history,form,input,continuous=false,canSend,
  return chat;
 }
 
-let assistantBusy=false,assistantReply,assistantBinding=0;
+let assistantBusy=false,assistantReply,assistantBinding=0,assistantPaused=false,assistantPausing=false;
+const assistantForm=$('assistant-form'),assistantInput=$('assistant-message');
+const assistantButton=assistantForm.querySelector('button[type=submit]');
 const assistantStatus=text=>{$('assistant-status').textContent=text;};
 const assistantChat=createPluginChat({
  tool:'assistant',log:'assistant-chat',history:'assistant-history',form:'assistant-form',input:'assistant-message',
  canSend:()=>!assistantBusy&&!assistantChat.active,
  onBusy:assistantState,
  onSent(){
+  assistantPaused=false;
   $('assistant-empty').hidden=true;
   assistantStatus('正在处理…');
  },
  onError(error){assistantStatus(error.message);},
  onPoll(data){
+  if(!data.active){
+   assistantPausing=false;
+   assistantPaused=!!data.threadId&&data.events.some(e=>e.type==='state'&&e.text==='本轮interrupted');
+  }
   assistantState();
   if(data.confirmedProject)showAssistantProject(data.confirmedProject,true);
-  assistantStatus(data.requests?.length?'等待你确认或补充信息':data.active?'正在处理…':'');
+  assistantStatus(assistantPausing?'正在暂停…':data.requests?.length?'等待你确认或补充信息':data.active?'正在处理…':'');
   for(const event of data.events){
    if(event.type==='delta'||event.type==='progress'){
     if(assistantReply?.type!==event.type){
@@ -2474,7 +2502,7 @@ const assistantChat=createPluginChat({
     assistantChat.view.append({role:'assistant',className:'chat-progress',
      summary:lines.length>1?lines.shift():undefined,text:lines.join('\n')});
    }else if(event.type==='state'&&event.text==='本轮interrupted'){
-    assistantStatus('助手已暂停。已投递的 Skydive 任务需要单独停止。');
+    assistantStatus('已暂停。点击继续执行或输入新指令。已投递的 Skydive 任务需要单独停止。');
    }
   }
   if(!data.active){
@@ -2483,20 +2511,32 @@ const assistantChat=createPluginChat({
   }
  }
 });
+function assistantButtonState(){
+ const draft=assistantInput.value.trim()||assistantForm.querySelector('.codex-images')?.children.length;
+ const action=assistantChat.active?'pause':assistantPaused&&!draft?'resume':'send';
+ const label={pause:'暂停',resume:'继续执行',send:'发送'}[action];
+ assistantButton.setAttribute('data-action',action);
+ assistantButton.setAttribute('aria-label',label);
+ assistantButton.title=action==='pause'?'暂停助手，已投递的外部任务会继续运行':label;
+ assistantButton.textContent=action==='send'?'↑':'';
+ assistantButton.formNoValidate=action!=='send';
+ return action;
+}
 function assistantState(){
  const busy=assistantBusy||assistantChat.controller.busy();
- $('assistant-pause').disabled=busy||!assistantChat.active;
  $('assistant-new').disabled=busy;
  $('assistant-gm').disabled=busy||assistantChat.active;
  $('assistant-bind').disabled=busy||assistantChat.started;
  $('assistant-bind').title=assistantChat.started?'新建对话后可以更换工程':'与代码辅助分析共用工程绑定';
- $('assistant-form').querySelector('button[type=submit]').disabled=busy||assistantChat.active;
+ assistantButton.disabled=busy||assistantPausing;
+ assistantButtonState();
  assistantChat.attachments.disabled(busy);
 }
 function showAssistantProject(project,confirmed=false){
  const tools=['Skydive'];
  if(project?.trace)tools.push('堆栈');
  if(project?.profiler&&project.bridge)tools.push('Profiler');
+ if(project?.network)tools.push('网络监听');
  const label=project?.root?(confirmed?'已确认 ':'默认 ')+project.root:'执行时确认工程';
  $('assistant-tools').textContent=label+' · '+tools.join(' · ');
  $('assistant-tools').title=$('assistant-tools').textContent;
@@ -2540,10 +2580,29 @@ async function assistantAction(action){
  catch(error){assistantStatus(error.message);}
  finally{assistantBusy=false;assistantState();}
 }
-$('assistant-message').addEventListener('keydown',event=>{
+assistantInput.oninput=assistantButtonState;
+const assistantTray=assistantForm.querySelector('.codex-images');
+if(assistantTray)new MutationObserver(assistantButtonState).observe(assistantTray,{childList:true});
+const sendAssistantDraft=assistantForm.onsubmit;
+assistantForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(assistantButton.disabled)return;
+ const action=assistantButtonState();
+ if(action==='pause')return assistantAction(async()=>{
+  assistantPausing=true;
+  assistantStatus('正在暂停…');
+  try{await assistantChat.pause();}
+  catch(error){assistantPausing=false;throw error;}
+ });
+ if(action==='resume')return assistantChat.controller.submit({
+  label:'继续执行',message:'继续上次暂停前用户提出的任务，直接完成并按原要求回答。即使中断前还没开始执行，也从原请求开始。若已有进度，从中断处接着做。仅在涉及外部操作时先核实状态，避免重复执行，保留原授权限制。'
+ });
+ return sendAssistantDraft(event);
+};
+assistantInput.addEventListener('keydown',event=>{
  if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){
   event.preventDefault();
-  if(!$('assistant-form').querySelector('button[type=submit]').disabled)$('assistant-form').requestSubmit();
+  if(!assistantChat.active&&!assistantButton.disabled)assistantForm.requestSubmit(assistantButton);
  }
 });
 let gmConnection,gmConnecting=false,gmPoll;
@@ -2632,10 +2691,10 @@ $('gm-connection').onsubmit=event=>{
 };
 $('assistant-back').onclick=()=>$('back').click();
 $('assistant-bind').onclick=()=>assistantAction(()=>assistantProject(true));
-$('assistant-pause').onclick=()=>assistantAction(()=>assistantChat.pause());
 $('assistant-new').onclick=()=>assistantAction(resetAssistant);
 async function resetAssistant(){
  await assistantChat.stop();
+ assistantPaused=assistantPausing=false;
  assistantReply=null;
  $('assistant-message').value='';
  $('assistant-empty').hidden=false;
@@ -3048,7 +3107,7 @@ function renderRequests(requests,tool='analysis'){
     if(pendingPanels.get(tool)?.get(key)!==node)throw Error('请求已失效');
     await call(tool+'_respond',{id:request.id,...payload});
    };
-   node=tool==='assistant'&&['assistant/skydive','assistant/gm','assistant/project'].includes(request.method)
+   node=tool==='assistant'&&['assistant/skydive','assistant/gm','assistant/project','assistant/network','assistant/player'].includes(request.method)
     ?createChatCard(request.card,({accept,answers})=>respond({decision:accept?'accept':'decline',answers}))
     :nativeChatCard(request,respond);
    if(tool==='assistant'&&request.method==='assistant/skydive'&&request.card.fields.some(f=>f.id==='server'))bindServerCard(node);
@@ -3151,5 +3210,5 @@ $('install').onclick=async()=>{
   $('status').textContent=`已安装 v${installedVersion}，正在准备重启 Codex…`;
   await restartCodex(installedVersion);
 };
-if(window.parent===window){$('status').textContent='未连接插件宿主';return;}request('ui/initialize',{appInfo:{name:'SelfAgent 插件',version:'1.0.92'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async()=>{window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');const d=await call('plugin_info');$('version').textContent='v'+d.version;await check();}).catch(e=>{$('status').textContent=`插件连接失败：${e.message}`;});})();
+if(window.parent===window){$('status').textContent='未连接插件宿主';return;}request('ui/initialize',{appInfo:{name:'SelfAgent 插件',version:'1.0.100'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async()=>{window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');const d=await call('plugin_info');$('version').textContent='v'+d.version;await check();}).catch(e=>{$('status').textContent=`插件连接失败：${e.message}`;});})();
 </script></body></html>

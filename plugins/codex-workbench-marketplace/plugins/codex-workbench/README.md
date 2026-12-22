@@ -12,6 +12,14 @@
 
 ## 超级助手
 
+遇到可安全复现的游戏问题，优先检查 Skydive 状态并提出复现操作卡片。默认沿用当前账号和服务器，确认后对比首次进入、触发步骤和正常路径。仅讨论、只读分析、拒绝授权或工具不可用时遵守对应限制。
+
+### K1 网络监听
+
+确认工程后，助手用 `network_status` 检查文件和编辑器实例标记。K1 在 Play 中才可监听。用 `network_start` 确认消息类型、协议过滤、时长、条数、脱敏字段与发送方法栈，收到 watching 后再让 Skydive 复现。用 `network_stop` 刷新剩余数据，再通过 `network_list`、`network_search`、`network_detail`、`network_summary` 查询当前会话。暂停、结束回复或关闭会话会请求停止。新监听替换助手当前查询目标。
+
+只读链路由 `features/network-cli.js` 调用已确认工程的 `Game/Tools/UnityTracepoint/network_watch.py`，用 `Game/Library/NetworkWatch` 中的会话文件和 Editor 桥接通信。不会重发消息或修改调试窗口。默认仅摘要，字段选项保留顶层结构和部分状态数值，不导出原始载荷。processMs 为客户端处理耗时。最多 300 秒或 1000 条，高负载请检查 dropped。超过 24 小时的结果在下次启动监听时清理。工程未安装扩展、尚未编译或未进入 Play 时，请先按提示核对状态。
+
 游戏测试和超级助手的 Skydive 运行卡片共用工程选服配置。相对工程根目录，读取 `Game/Assets/_Script/Debugs/DebugMenu.cs` 的 `_serverURLs` 按钮顺序和内联地址，以及 `Game/Assets/_Script/Network/ServerConst.cs` 的字符串常量。切换工程时通过 `game_test` 的 `servers` 操作重新读取。不会执行 C#、请求游戏服务器或使用 GM 环境列表。Default 由运行时决定，Custom 单独输入。配置缺失时可保留当前服或填写自定义地址。已选择的名称和地址会在投递前复核。
 
 打开助手时自动检查工具依赖，点击输入框旁的「工具状态」可查看和刷新结果。优先检查当前会话确认的工程。检查仅查询本机依赖、SendTask 状态和插件内 K1 GM 连接状态，不唤醒浮窗、不运行工程脚本、不附加调试器、不发起采样。实际堆栈命中、Profiler 录制和 GM 执行权限需在任务中验证。
@@ -20,7 +28,7 @@
 
 - 「整理这份需求的验收清单」无需绑定工程。需要读取 Unity 源码或监听时，助手先弹出工程确认卡，可修改默认绑定路径。填写包含 Game 的可信根目录（例如 D:\koa-client-code），确认后在当前对话复用，不覆盖「代码辅助分析」的默认绑定。要切换已确认的工程请新建对话。堆栈命中会短暂停顿 Unity。
 - 「监听指定 Profiler 标记，用 Skydive 复现主城卡顿，再分析采样」可以组合多个工具。投递、追加和停止由授权卡单次确认，默认沿用当前账号。查询状态和读取本会话最近一次投递的反馈无需额外确认。运行时共用游戏测试配置、技能、长期记忆和外部任务。
-- 超级助手有独立的会话、输入草稿和工具状态。暂停中断本轮，新建对话关闭会话并清理分析工具。已投递的 Skydive 任务继续运行，需要单独请求停止。新会话无法读取上一会话的反馈编号。
+- 超级助手有独立的会话、输入草稿和工具状态。输入框右下角在分析中显示暂停，暂停后可点击继续，在原会话中按原任务发起下一轮。输入文字或添加附件后按钮切回发送，清空草稿可恢复继续。新建对话关闭会话并清理分析工具。已投递的 Skydive 任务继续运行，需要单独请求停止。新会话无法读取上一会话的反馈编号。
 
 ### K1 GM 专家
 
@@ -36,7 +44,7 @@ actions 是允许执行的原版方法 ID 列表，例如 QA\\Legend::addAllLege
 
 ### 扩展工具
 
-界面通过 assistant_start、assistant_send、assistant_poll、assistant_respond、assistant_pause 和 assistant_stop 调用 server.js。features/session.js 在只读线程中向 Codex 注册动态工具，关闭通用 Shell、应用、插件和 Computer Use。features/assistant.js 的 AssistantTools.register 绑定工具定义、显示名和实现。新增工具时提供唯一名称、输入结构和 call(name, args)，在执行端验证参数，有副作用的操作按需使用一次性授权并在取消时释放等待。工具结果或失败通过 item/tool/call 原请求返回，下一步由 Codex 决定。每轮最多执行 40 次工具调用，反馈每次最多等待 20 秒。Unity 工具在调用时由 features/assistant-unity.js 确认工程并检查所需文件。源码检索使用 PATH 中的 rg，对 Game/Assets 下的 C# 文件执行字面量检索，unity_source_read 按相对 Game 的路径和行号读取上下文。源码片段会进入助手对话。启动游戏和操作界面交给 Skydive，组合任务的运行卡须与已确认的监听工程一致。DM 作为 K1 GM 的意图别名，账号变更沿用 PhpRay 预览授权。
+界面通过 assistant_start、assistant_send、assistant_poll、assistant_respond、assistant_pause 和 assistant_stop 调用 server.js。features/session.js 在只读线程中向 Codex 注册动态工具，关闭通用 Shell、应用、插件和 Computer Use。features/assistant.js 的 AssistantTools.register 绑定工具定义、显示名和实现。新增工具时提供唯一名称、输入结构和 call(name, args)，在执行端验证参数，有副作用的操作按需使用一次性授权并在取消时释放等待。工具结果或失败通过 item/tool/call 原请求返回，下一步由 Codex 决定。每轮最多执行 40 次工具调用，反馈每次最多等待 20 秒。Unity 工具在调用时由 features/assistant-unity.js 确认工程并检查所需文件。unity_source_search 使用 PATH 中的 rg，在 Game/Assets 检索 C#、Prefab、Asset、场景和文本配置，也支持工程 DBConfig 无扩展名表和 Design JSON。可按名称或内容检索，建议指定子目录。unity_source_read 按返回路径及行号读取上下文，单文件上限 32 MiB，不解析二进制。scope=editor 仅在本机 Unity Editor.log 文件头与当前工程匹配时检索末尾 32 MiB，最多返回 5 个相关片段。命中行可包含重复上报和历史数据。内容会进入助手会话，常见凭据字段做遮盖，敏感信息无法保证全部识别。启动游戏和操作界面交给 Skydive，组合任务的运行卡须与已确认的监听工程一致。DM 作为 K1 GM 的意图别名，账号变更沿用 PhpRay 预览授权。
 
 ## 游戏测试
 
@@ -73,7 +81,9 @@ actions 是允许执行的原版方法 ID 列表，例如 QA\\Legend::addAllLege
 发现已有草稿时，确认卡片会通过 SendTask 的 check-file 核对全文。仅换行格式可以不同。匹配时请点击「确认提交草稿」，插件用 submit-draft 再次核对后提交原稿。其他草稿会保留。若投递结果未知，请先查询状态，避免重复建号。此功能需要重新构建配套的 SendTask.exe。
 
 
-工作台从 [游戏技能](skills/game-runner/SKILL.md) 读取流程，并经仅页面可用的 game_test 调用 [执行模块](features/skydive.js)。默认使用本机 D:\koa_tree_2\Tools\Skydive\SendTask.exe，其他安装位置可在启动前设置 SELFAGENT_SKYDIVE_CLI 为可信可执行文件绝对路径。在该工具目录运行 build.cmd 构建最新版，打开唯一可见的 Skydive 浮窗并保持桌面解锁。旧版本不支持 append-file 和 stop，请先升级。首次使用和更新插件后需重新加载插件。
+工作台从 [游戏技能](skills/game-runner/SKILL.md) 读取流程，并经仅页面可用的 game_test 调用 [执行模块](features/skydive.js)。默认使用本机 D:\koa_tree_2\Tools\Skydive\SendTask.exe，其他安装位置可在启动前设置 SELFAGENT_SKYDIVE_CLI 为可信可执行文件绝对路径。在该工具目录运行 build.cmd 构建最新版，保持桌面解锁。查询状态与健康检查使用只读 probe。确认运行后，未启动时通过 ensure 激活当前 Codex 注册的 Skydive 入口，隐藏时调用 wake。旧 SendTask 需要重新构建才支持自动启动和额度提示检测。
+
+当前宿主不支持、启动未就绪或检测到额度用尽时，超级助手请玩家操作并填写反馈，本轮停止自动投递；游戏测试切到仅讨论。额度检测依赖浮窗可访问的状态文案，不能查询剩余分钟数。运行中、草稿冲突或投递不确定时禁止自动重发。首次使用和更新插件后需重新加载插件。
 
 指令通过临时 UTF-8 文件发送，调用后清理。status 查询空闲、编辑或运行状态。已启动的浮窗隐藏时，插件调用一次 wake，通过默认快捷键 Ctrl+Shift+Space 唤醒并复查。file 只投递新任务，append-file 只追加至运行中的任务，stop 请求停止。工具未提供任务 ID 或游戏结果读取接口，提交回执不证明等级达标。若存在草稿、工具缺失、焦点不符或超时，检查浮窗再决定是否重试。没有 Computer Use 或宿主消息回退。
 

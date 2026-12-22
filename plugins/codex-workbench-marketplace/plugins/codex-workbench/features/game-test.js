@@ -25,7 +25,8 @@ function validate(input) {
  return config;
 }
 
-const {dispatch}=require('./skydive');
+const {dispatch,probe,handoff}=require('./skydive');
+let nextProbe=0;
 const skillPath=path.join(__dirname,'../skills/game-runner/SKILL.md');
 const doorImage=path.join(path.dirname(skillPath),'references','flashing-door.png');
 function prompt({memory='',...config},goal='') {
@@ -70,6 +71,7 @@ async function deliver(body,resume,context){
  }
  const msg=taskMessage(task,context.account);
  const result=await dispatch('run',msg,resume);
+ if(result.state==='manual')fs.unlinkSync(pending);
  if(result.state!=='running')return result;
  fs.unlinkSync(pending);
  return {...result,feedbackId:id,outbound:{message:msg,task}};
@@ -101,6 +103,11 @@ async function handle(input = {}) {
  if(['open-report','copy-report'].includes(input.action))return issues.reportAction(input.feedbackId,input.action);
  if(input.action==='feedback'||input.action==='issue-report'){
   const data=feedback(input.feedbackId);
+  if(!data.ready&&input.action==='feedback'&&Date.now()>=nextProbe){
+   nextProbe=Date.now()+6000;
+   const manual=handoff(await probe().catch(()=>'unknown'));
+   if(manual&&['quota','unsupported'].includes(manual.reason))return {...manual,ready:false};
+  }
   if(data.ready||input.action==='issue-report'){
    try{
     data.issues=issues.generate(input.feedbackId,data.report);
