@@ -537,7 +537,6 @@ html:has(#frontend-function[open]){overflow:hidden}
   <div class="analysis-title"><button class="analysis-home" id="assistant-back" aria-label="返回功能中心">返回</button><strong>超级助手</strong></div>
   <div class="analysis-actions">
    <button id="assistant-gm" aria-haspopup="dialog">K1 GM</button>
-   <button id="assistant-bind" title="与代码辅助分析共用工程绑定">绑定工程</button>
    <button id="assistant-new">新建对话</button>
   </div>
  </header>
@@ -551,11 +550,18 @@ html:has(#frontend-function[open]){overflow:hidden}
   <p id="gm-origin"></p>
   <form id="gm-connection" autocomplete="off">
    <div id="gm-credentials" hidden>
+    <div id="gm-auto" hidden>
+     <p id="gm-current"></p>
+     <p>使用工程内置测试账号连接，读取 PhpRay 方法目录。</p>
+     <button id="gm-manual" type="button">手动配置</button>
+    </div>
+    <div id="gm-fields">
     <label>PhpRay 接口地址<input type="url" id="gm-url" placeholder="https://…/index.php" autocomplete="off"></label>
     <label>PhpRay 账号<input id="gm-user" autocomplete="off"></label>
     <label>PhpRay 密码<input id="gm-password" type="password" autocomplete="off"></label>
-    <label><input type="checkbox" id="gm-http" style="width:auto;min-height:0"> 允许可信内网 HTTP（凭据未加密）</label>
     <p>账号密码只用于本次直连，请勿发到对话中。连接会读取 PhpRay 文件列表。</p>
+    </div>
+    <label id="gm-http-label"><input type="checkbox" id="gm-http" style="width:auto;min-height:0"> 允许可信内网 HTTP（凭据未加密）</label>
    </div>
    <div id="gm-target" hidden>
     <label>测试环境<select id="gm-environment"></select></label>
@@ -2526,8 +2532,6 @@ function assistantState(){
  const busy=assistantBusy||assistantChat.controller.busy();
  $('assistant-new').disabled=busy;
  $('assistant-gm').disabled=busy||assistantChat.active;
- $('assistant-bind').disabled=busy||assistantChat.started;
- $('assistant-bind').title=assistantChat.started?'新建对话后可以更换工程':'与代码辅助分析共用工程绑定';
  assistantButton.disabled=busy||assistantPausing;
  assistantButtonState();
  assistantChat.attachments.disabled(busy);
@@ -2540,7 +2544,6 @@ function showAssistantProject(project,confirmed=false){
  const label=project?.root?(confirmed?'已确认 ':'默认 ')+project.root:'执行时确认工程';
  $('assistant-tools').textContent=label+' · '+tools.join(' · ');
  $('assistant-tools').title=$('assistant-tools').textContent;
- $('assistant-bind').textContent=project?.root?'更换工程':'绑定工程';
 }
 let healthVersion=0;
 async function assistantHealth(){
@@ -2558,13 +2561,12 @@ async function assistantHealth(){
 $('health-open').onclick=()=>{$('health-dialog').showModal();void assistantHealth();};
 $('health-refresh').onclick=()=>void assistantHealth();
 $('health-close').onclick=()=>$('health-dialog').close();
-async function assistantProject(choose=false){
+async function assistantProject(){
  const version=++assistantBinding;
  try{
-  const value=await call(choose?'analysis_choose_project':'analysis_project');
-  if(version!==assistantBinding||value?.cancelled)return;
-  showAssistantProject(choose?value.project:value);
-  if(choose)void assistantHealth();
+  const value=await call('analysis_project');
+  if(version!==assistantBinding)return;
+  showAssistantProject(value);
  }catch(error){
   if(version===assistantBinding){
    $('assistant-tools').textContent='Skydive';
@@ -2608,8 +2610,15 @@ assistantInput.addEventListener('keydown',event=>{
 let gmConnection,gmConnecting=false,gmPoll;
 function renderGmConnection(state){
  gmConnection=state;
- $('gm-origin').textContent=state.origin||'插件直连 PhpRay · 无需工作台';
- $('gm-url').disabled=state.connected;
+ const current=state.current;
+ $('gm-origin').textContent=state.origin||current?.url||'插件直连 PhpRay · 无需工作台';
+ $('gm-error').textContent=state.notice||'';
+ $('gm-auto').hidden=!current;
+ $('gm-fields').hidden=!!current;
+ $('gm-current').textContent=current?'当前服务器 · '+current.name+' · '+current.root:'';
+ $('gm-http-label').hidden=!!current&&!current.url.startsWith('http:');
+ $('gm-http').checked=false;
+ $('gm-url').disabled=state.connected||!!current;
  $('gm-offline').hidden=state.connected;
  $('gm-sync').hidden=!state.environment;
  $('gm-credentials').hidden=state.connected;
@@ -2630,13 +2639,18 @@ function renderGmConnection(state){
   select.value=state.environment;
   $('gm-access').textContent=state.environment?'已开放 '+state.actions.length+' 个执行模板 · 背包 '+({read:'只读',write:'可写'}[state.bag]||'未开放')+'。首次使用请同步目录。':'示例仅供查询，不执行操作。';
   select.focus();
- }else $('gm-url').focus();
+ }else if(!current)$('gm-url').focus();
 }
 async function configureGm(action,poll=false){
  if(gmConnecting)return;
  clearTimeout(gmPoll);
  gmConnecting=true;
  const args={action};
+ if(action==='current'){
+  args.url=gmConnection.current.url;
+  args.projectRoot=gmConnection.current.root;
+  args.allowHttp=$('gm-http').checked;
+ }
  if(action==='login'){
   args.url=$('gm-url').value.trim();
   args.allowHttp=$('gm-http').checked;
@@ -2669,6 +2683,7 @@ async function configureGm(action,poll=false){
  }
 }
 $('assistant-gm').onclick=()=>{
+ gmConnection=null;
  $('gm-origin').textContent='正在读取连接状态…';
  $('gm-sync').hidden=$('gm-offline').hidden=$('gm-credentials').hidden=$('gm-target').hidden=$('gm-save').hidden=$('gm-logout').hidden=true;
  $('gm-dialog').showModal();
@@ -2682,15 +2697,18 @@ $('gm-dialog').addEventListener('close',()=>{
  $('assistant-gm').focus();
 });
 $('gm-close').onclick=()=>$('gm-dialog').close();
+$('gm-manual').onclick=()=>{
+ if(gmConnecting)return;
+ renderGmConnection({...gmConnection,current:null});
+};
 $('gm-offline').onclick=()=>configureGm('offline');
 $('gm-sync').onclick=()=>configureGm('sync');
 $('gm-logout').onclick=()=>configureGm('logout');
 $('gm-connection').onsubmit=event=>{
  event.preventDefault();
- if(gmConnection)return configureGm(gmConnection.connected?'select':'login');
+ if(gmConnection)return configureGm(gmConnection.connected?'select':gmConnection.current?'current':'login');
 };
 $('assistant-back').onclick=()=>$('back').click();
-$('assistant-bind').onclick=()=>assistantAction(()=>assistantProject(true));
 $('assistant-new').onclick=()=>assistantAction(resetAssistant);
 async function resetAssistant(){
  await assistantChat.stop();
@@ -3210,5 +3228,5 @@ $('install').onclick=async()=>{
   $('status').textContent=`已安装 v${installedVersion}，正在准备重启 Codex…`;
   await restartCodex(installedVersion);
 };
-if(window.parent===window){$('status').textContent='未连接插件宿主';return;}request('ui/initialize',{appInfo:{name:'SelfAgent 插件',version:'1.0.100'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async()=>{window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');const d=await call('plugin_info');$('version').textContent='v'+d.version;await check();}).catch(e=>{$('status').textContent=`插件连接失败：${e.message}`;});})();
+if(window.parent===window){$('status').textContent='未连接插件宿主';return;}request('ui/initialize',{appInfo:{name:'SelfAgent 插件',version:'1.0.102'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async()=>{window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');const d=await call('plugin_info');$('version').textContent='v'+d.version;await check();}).catch(e=>{$('status').textContent=`插件连接失败：${e.message}`;});})();
 </script></body></html>

@@ -6,6 +6,56 @@ const {DirectGM}=require('../features/direct-gm');
 const {AssistantTools}=require('../features/assistant');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 
+test('current K1 server resolves F1 addresses and excludes live or unknown hosts',async t=>{
+ const {currentPhpRay,menu,constants}=require('../features/game-servers');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'gm-project-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ function write(file,body){
+  const name=path.join(root,file);
+  fs.mkdirSync(path.dirname(name),{recursive:true});
+  fs.writeFileSync(name,body);
+ }
+ write('Game/ProjectSettings/ProjectSettings.asset','  companyName: FunPlus\n  productName: King of Avalon\n');
+ write(constants,'');
+ const hosts=['koa-qa.kingsgroup.cn','koa-api-dev-25.kingsgroup.cc','koa-cn-review.kingsgroup.cn:8000','koa-global.kingsgroupgames.com'];
+ write(menu,'_serverURLs = new List<string>();\n'+hosts.map(h=>'_serverURLs.Add(new KeyValuePair<string,string>("'+h+'","http://'+h+'/api/"));').join('\n')+
+  'return _serverURLs; UnityWebRequest.Post(phpRayUrl, form); string auth = Convert.ToBase64String(Encoding.UTF8.GetBytes("'+['test','test'].join(':')+'"));');
+ const resolve=host=>currentPhpRay(root,async()=>'http://'+host+'/api/');
+ assert.equal((await resolve(hosts[0])).url,'http://koa-qa.kingsgroup.cn:8092/index.php');
+ assert.equal((await resolve(hosts[1])).url,'http://koa-phpray-dev-25.kingsgroup.cc/');
+ assert.equal((await resolve(hosts[2])).url,'http://koa-cn-review.kingsgroup.cn:8092/index.php');
+ await assert.rejects(resolve(hosts[3]));
+ await assert.rejects(resolve('not-listed.invalid'));
+});
+
+test('project connection keeps credentials in the bridge and blocks stale targets',async()=>{
+ const gm=new DirectGM();
+ const current={root:'D:/fixture',url:'http://qa.invalid/index.php',api:'http://qa.invalid/api/',name:'QA',username:'tester',password:'fixture-only'};
+ gm.resolveCurrent=async()=>({...current});
+ const calls=[];
+ gm.start=()=>{};
+ gm.request=async(op,body)=>{
+  calls.push(op);
+  if(op==='connect'){
+   assert.equal(body.password,current.password);
+   return {environmentUrls:{PhpRay:body.url}};
+  }
+  return {status:'ready',total:1};
+ };
+ const state=await gm.configure({action:'state'});
+ assert.deepEqual(Object.keys(state.current).sort(),['name','root','url']);
+ const args={action:'current',url:state.current.url,projectRoot:current.root};
+ await assert.rejects(gm.configure(args),/HTTP/);
+ args.allowHttp=true;
+ await assert.rejects(gm.configure({...args,url:'http://other.invalid'}),/变化/);
+ assert.equal(calls.length,0);
+ assert.equal((await gm.configure(args)).connected,true);
+ current.api='http://another.invalid/api/';
+ await assert.rejects(gm.invoke('execute',{}),/变化/);
+ await assert.rejects(gm.configure({action:'sync'}),/变化/);
+ assert.deepEqual(calls,['connect','list']);
+});
+
 test('bundled K1 runtime connects directly, syncs, reads inventory and consumes plans once',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'direct-gm-'));
  const gm=new DirectGM(dir);

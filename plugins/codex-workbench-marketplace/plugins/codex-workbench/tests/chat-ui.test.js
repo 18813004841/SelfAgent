@@ -7,6 +7,21 @@ const vm=require('node:vm');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const limits=require('../features/chat-attachment-limits.json');
+test('K1 GM uses current project without browser credentials',async()=>{
+ const current={name:'QA',root:'D:/Game',url:'http://qa.invalid/index.php'};
+ const {$,calls}=mount({assistant_gm:()=>({connected:false,current})});
+ $('assistant-gm').onclick();
+ await settle();
+ assert.equal($('gm-fields').hidden,true);
+ assert.equal($('gm-origin').textContent,current.url);
+ assert.equal($('gm-http').checked,false);
+ $('gm-http').checked=true;
+ await $('gm-connection').onsubmit({preventDefault(){}});
+ assert.deepEqual({...calls.at(-1)[1]},{action:'current',url:current.url,projectRoot:current.root,allowHttp:true});
+ $('gm-manual').onclick();
+ assert.equal($('gm-fields').hidden,false);
+ assert.equal($('gm-http').checked,false);
+});
 test('K1 GM form connects directly, clears the password and shows the catalog',async()=>{
  const { $,calls }=mount({assistant_gm:args=>({
   connected:args.action!=='state',origin:'https://qa.invalid/index.php',
@@ -187,6 +202,7 @@ test('超级助手 pastes two images, sends them in order and previews them afte
 });
 
 test('超级助手 routes all goals to its own thread and preserves the game draft',async()=>{
+ assert.doesNotMatch(html,/id="assistant-(?:bind|pause)"/);
  const {$,calls,submit}=mount({
   analysis_project:()=>({root:'E:/Game',profiler:true,bridge:true,trace:false}),
   assistant_health:()=>({root:'E:/Game',items:[['Profiler','等待 Unity']]}),

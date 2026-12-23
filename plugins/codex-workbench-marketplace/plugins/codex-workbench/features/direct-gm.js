@@ -15,6 +15,7 @@ class DirectGM {
   const child=this.child;
   this.child=null;
   this.options=null;
+  this.binding=null;
   this.environment='';
   this.generation++;
   for(const p of this.pending.values())p.reject(Error(reason));
@@ -65,12 +66,26 @@ class DirectGM {
    environments:Object.entries(opts?.environmentUrls||{}).map(([name,url])=>({name,url})),
    admin:!!opts?.admin,actions:opts?.actions||[],bag:opts?.bags?.[this.environment]||''};
  }
- async configure({action,url,username,password,allowHttp,environment}){
+ async checkBinding(){
+  const binding=this.binding;
+  if(!binding)return;
+  const now=await this.resolveCurrent().catch(()=>null);
+  if(this.binding!==binding||now?.root!==binding.root||now.api!==binding.api||now.url!==binding.url)
+   throw Error('工程或当前服务器已变化，请断开并重新连接 K1 GM。');
+ }
+ async configure({action,url,username,password,allowHttp,environment,projectRoot}){
   if(this.configuring)throw Error('正在处理 PhpRay 连接。');
   this.configuring=true;
   try{
-   if(action==='login'||action==='offline'){
+   if(action==='login'||action==='offline'||action==='current'){
     if(this.options)throw Error('请先断开当前连接。');
+    if(action==='current'){
+     const current=await this.resolveCurrent().catch(()=>null);
+     if(!current||current.url!==url||current.root!==projectRoot)throw Error('当前服务器已变化，请重新打开 K1 GM 核对地址。');
+     if(url.startsWith('http:')&&allowHttp!==true)throw Error('请确认允许可信内网 HTTP。');
+     ({username,password}=current);
+     this.binding={root:current.root,api:current.api,url};
+    }
     this.start();
     try{
      this.options=await this.request('connect',action==='offline'?{offline:true}:{url,username,password,allowHttp});
@@ -78,16 +93,27 @@ class DirectGM {
      this.generation++;
     }catch(error){this.close();throw error;}
    }else if(action==='sync'){
+    await this.checkBinding();
     if(!this.environment)throw Error('请先连接 PhpRay。');
     await this.request('sync',{environment:this.environment,targetUrl:this.options.environmentUrls[this.environment]});
    }else if(action==='logout')this.close();
    else if(action==='select'){
+    await this.checkBinding();
     if(!this.options||typeof environment!=='string'||(environment&&!Object.hasOwn(this.options.environmentUrls,environment)))
      throw Error('请重新选择已授权的环境。');
     this.environment=environment;
     this.generation++;
    }else if(action!=='state')throw Error('未知连接操作。');
    const state=this.state();
+   if(!state.connected&&this.resolveCurrent){
+    const current=await this.resolveCurrent().catch(()=>null);
+    if(current)state.current={root:current.root,name:current.name,url:current.url};
+    else state.notice='未识别到可自动连接的 K1 测试服，请核对工程和 F1 选服，或手动连接。';
+   }
+   if(this.binding){
+    try{await this.checkBinding();}
+    catch(error){state.notice=error.message;return state;}
+   }
    if(this.environment){
     const {status,total}=await this.request('list',{statusOnly:true,environment:this.environment,targetUrl:state.origin});
     state.catalog={status,total};
@@ -98,6 +124,7 @@ class DirectGM {
  async invoke(op,params,signal){
   if(!this.options||this.configuring)throw Error('请在 K1 GM 面板连接 PhpRay，或选择只读示例。');
   const environment=this.environment,generation=this.generation;
+  if(this.binding)await this.checkBinding();
   if(!environment&&!['list','ask','detail','address','address/delete'].includes(op))
    throw Error('源码示例仅供查询，请选择已授权的测试环境。');
   const result=await this.request(op,{...params,environment,targetUrl:this.options.environmentUrls[environment]},signal);

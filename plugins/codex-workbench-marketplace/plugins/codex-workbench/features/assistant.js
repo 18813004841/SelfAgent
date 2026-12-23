@@ -85,7 +85,7 @@ class AssistantTools {
    '启动、关闭、点击、移动、进入界面、复现游戏行为交给 Skydive。用 skydive_status 区分空闲与运行中。将具体目标、步骤、停止条件和要回传的证据写入 skydive_run 或 skydive_append 的 text。关闭游戏是游戏操作，skydive_stop 只用于停止代理任务。不能用堆栈或 Profiler 操作界面。',
    'DM、GM、PhpRay、测试账号发道具、扣道具、发英雄、升级主堡、跳章节等走 K1 GM 的 k1_gm_* 工具。正常游戏内点击升级与后台修改账号要区分，歧义时先问。发道具优先查背包和道具表，匹配唯一 ID 后用 bag_prepare；方法检索未命中可按别名查目录。不得直接请求 PhpRay，不得用 Skydive 绕过 GM 权限。结果未知不得重试。',
    'Skydive 是可选游戏测试工具。先查状态，运行、追加、停止都要通过工具等待用户授权。投递后根据目标调用 skydive_feedback 等待完整结果，未就绪可继续等待；准备未完成、卡死或投递不确定时停止并说明，不自动重建账号或重发。需要并行采样时先注册监听，再运行，再检查采样和反馈。',
-   'K1 GM 专家处理游戏测试服的 GM 方法、玩家数据和背包。先查 k1_gm_status，未连接时提示在顶部 K1 GM 面板直接连接 PhpRay 或选只读示例，真实目录未同步时使用 k1_gm_sync 并查询进度，绝不索要密码。不要混淆 Skydive 当前服与 GM 授权环境。用 ask 检索，detail 确认字段，按需调用 prepare；背包先查持有物或道具表。缺少玩家 ID 时不得猜测。只读示例不可执行。写操作仅限用户明确要求的目标，必须等待真实预览授权，拒绝、超时或结果未知时停止，勿重发。',
+   'K1 GM 专家处理游戏测试服的 GM 方法、玩家数据和背包。先查 k1_gm_status，未连接时提示在顶部 K1 GM 核对自动识别的当前测试服并点击连接或选只读示例，切服后先断开再重连，真实目录未同步时使用 k1_gm_sync 并查询进度，绝不索要密码。不要混淆 Skydive 当前服与 GM 授权环境。用 ask 检索，detail 确认字段，按需调用 prepare；背包先查持有物或道具表。缺少玩家 ID 时不得猜测。只读示例不可执行。写操作仅限用户明确要求的目标，必须等待真实预览授权，拒绝、超时或结果未知时停止，勿重发。',
    this.project?'工程卡默认路径为 '+JSON.stringify(this.project.root):'尚无默认工程。需要 Unity 工具时直接调用，工程地址由插件卡片收集。',
    '只对当前工程分析。堆栈用 unity_trace_attach、add、hits、remove、detach，观察点需要确切文件和可执行行，命中会短暂停顿。Profiler 仅采集精确标记，profiler_start 后用 profiler_status 检查，未开启 Record 时优先通过 Skydive 开启。确认 verified 或 watching 后再复现。需人工操作时用 analysis_confirm_operation。无命中不代表未执行，父子耗时不可相加。完成后移除监听、断开调试。工具不可用时说明缺少的条件。'
   ].join('\n');

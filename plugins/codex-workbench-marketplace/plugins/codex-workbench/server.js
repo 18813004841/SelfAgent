@@ -82,13 +82,17 @@ for(const action of frontendActions){
 const assistant=new Session();
 const {DirectGM}=require('./features/direct-gm');
 assistant.gm=new DirectGM();
+assistant.gm.resolveCurrent=async()=>{
+ const root=(assistant.thread&&assistant.agent?.unity?.selected?.root)||project.load()?.root;
+ return require('./features/game-servers').currentPhpRay(root);
+};
 for(const action of frontendActions){
  const template=tools.find(tool=>tool.name==='analysis_'+action);
  tools.push({...template,name:'assistant_'+action,description:'超级助手：'+action});
 }
 tools.push({
  name:'assistant_gm',description:'K1 GM 直连 PhpRay 与选服，仅限插件界面',_meta:appOnly,
- inputSchema:{type:'object',properties:{action:{type:'string',enum:['state','login','offline','sync','select','logout']},
+ inputSchema:{type:'object',properties:{action:{type:'string',enum:['state','current','login','offline','sync','select','logout']},projectRoot:{type:'string'},
   url:{type:'string'},allowHttp:{type:'boolean'},username:{type:'string'},password:{type:'string'},environment:{type:'string'}},required:['action'],additionalProperties:false}
 });
 tools.push({name:'assistant_health',description:'只读检查超级助手工具依赖',_meta:appOnly,
