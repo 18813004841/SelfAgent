@@ -1,0 +1,78 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const http=require('node:http');
+const {once}=require('node:events');
+
+test('QA lookup is scoped, retries only taken numbers, and rechecks the same draft',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'fpid-check-'));
+ process.env.LOCALAPPDATA=root;
+ const policy=path.join(root,'policy.json');
+ delete process.env.SELFAGENT_K1_POLICY;
+ const servers=require('../features/game-servers');
+ const skydive=require('../features/skydive');
+ const {choose}=require('../features/game-fpid');
+ const calls=[],sent=[];
+ let responses=[];
+ const server=http.createServer(async(req,res)=>{
+  let body='';
+  for await(const part of req)body+=part;
+  const fields=Object.fromEntries(new URLSearchParams(body));
+  const methods=[{name:'QA\\User',children:[{name:'fpid2Uid($fpid) : int',shortName:'fpid2Uid',accessible:1,isInherent:true}]}];
+  if(fields.action==='main.getFileTree')return res.end(JSON.stringify([{name:'User.php'}]));
+  if(fields.action==='main.getClassesAndMethods')return res.end(JSON.stringify(methods));
+  assert.equal(fields.action,'main.runTest');
+  const match=fields.methodCode.match(/^return QA\\User::fpid2Uid\((\d+)\);$/);
+  assert.ok(match);
+  calls.push(match[1]);
+  res.end(JSON.stringify(responses.shift()??{error:'unknown'}));
+ });
+ server.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ t.after(()=>{server.close();fs.rmSync(root,{force:true,recursive:true});});
+ const target={api:'http://qa.invalid/api/',url:'http://127.0.0.1:'+server.address().port+'/index.php',username:'fixture',password:'test-only'};
+ servers.accountTarget=async()=>target;
+ skydive.dispatch=async(op,message)=>{
+  sent.push(message);
+  return {state:sent.length===1?'draft':'running'};
+ };
+ const {handle}=require('../features/game-test');
+ const input={game:'K1',action:'run',confirmed:true,root,branch:'qa',account:'new',mode:'current',text:'检查新角色'};
+ await assert.rejects(choose(input,false),/HTTP/);
+ await assert.rejects(choose(input,true),/SELFAGENT_K1_POLICY/);
+ process.env.SELFAGENT_K1_POLICY=policy;
+ const rule={min:100000000,max:999999999,zeroMeansNoRole:true};
+ fs.writeFileSync(policy,JSON.stringify([{url:target.url,username:target.username,testFpid:{K1:rule}}]));
+ await assert.rejects(choose({game:'Legion'},true),/未授权/);
+ input.allowHttp=true;
+ responses=[{return:{value:false}}];
+ await assert.rejects(handle(input),/UID/);
+ assert.equal(calls.length,1);
+ assert.equal(sent.length,0);
+ responses=[{return:99},{return:{type:'int',value:'0'}}];
+ assert.equal((await handle(input)).state,'draft');
+ assert.notEqual(calls[1],calls[2]);
+ responses=[{return:0}];
+ const result=await handle({...input,resumeDraft:true});
+ assert.equal(calls[3],calls[2]);
+ assert.equal(sent[0],sent[1]);
+ assert.match(result.outbound.task,/本轮候选 FPID：已隐藏/);
+ const task=fs.readFileSync(sent[0].split('\n').at(-1),'utf8');
+ assert.ok(task.includes('本轮候选 FPID：'+calls[2]+'\n'));
+ assert.ok(!fs.readFileSync(path.join(require('../features/project').configDir,'game-test.json'),'utf8').includes('"fpid":'));
+ responses=[{return:129}];
+ await assert.rejects(choose(input,true,{api:target.api,fpid:calls[2]}),/已有角色/);
+ responses=Array(5).fill({return:129});
+ await assert.rejects(choose(input,true),/均已有角色/);
+ assert.equal(new Set(calls.slice(-5)).size,5);
+ const local=path.join(require('../features/project').configDir,'test-fpid-policy.json');
+ fs.writeFileSync(local,JSON.stringify([{url:target.url,username:target.username,testFpid:{K1:rule,Legion:rule}}]));
+ await assert.rejects(choose({game:'Legion'},true),/未授权/);
+ delete process.env.SELFAGENT_K1_POLICY;
+ for(const game of ['K1','Legion']){
+  responses=[{return:0}];
+  assert.match((await choose({game},true)).fpid,/^[1-9]\d{8}$/);
+ }
+});

@@ -72,6 +72,7 @@ function generate(id,report){
    '**实际**　'+plain(actual),shots.length?shots.map(n=>'![现场截图 '+number+'](./'+n+')').join('\n\n'):'截图未保存'].join('\n\n');
  });
  const lines=['# 游戏测试问题报告','**测试目标**　'+plain(context.goal),
+  ...(context.loaded?['**项目与技能**　'+plain(context.loaded.join(' · '))]:[]),
   '**分支**　'+plain(context.branch)+'　 **预期服务器**　'+plain(context.server),
   '**任务编号**　'+id,'## 执行结果',plain(report.replace(/^任务目录[：:].*$/gm,'').trim())||'未收到结果',
   ...warnings,'## 问题记录','共 '+entries.length+' 条记录，'+images.length+' 张截图。',

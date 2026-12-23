@@ -9,18 +9,19 @@ test('game settings persist separately and invalid inputs cannot replace them',a
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  process.env.LOCALAPPDATA=root;
  const bridge=require('../features/skydive');
- const original=bridge.dispatch;
+ const original=bridge.dispatch,probe=bridge.probe;
+ bridge.probe=async()=>'idle';
  let delivery;
  bridge.dispatch=async(action,message)=>{delivery={action,message};return {state:'running'};};
- t.after(()=>{bridge.dispatch=original;});
+ t.after(()=>{bridge.dispatch=original;bridge.probe=probe;});
  const {handle}=require('../features/game-test');
- const config={root:fs.realpathSync(root),branch:'release/01',server:'测试服',skill:'检查背包\n返回主界面'};
+ const config={root:fs.realpathSync(root),branch:'release/01',server:'测试服',skill:'检查背包\n返回主界面',game:'K2',skillMode:'auto'};
  assert.deepEqual(await handle({action:'load'}),{});
  await handle({...config,action:'save'});
  for(const invalid of [{branch:' '},{server:123},{root:path.join(root,'missing')},{skill:'x'.repeat(4097)}]){
   await assert.rejects(handle({...config,...invalid,action:'prepare'}));
  }
- assert.deepEqual(await handle({action:'load'}),config);
+ assert.deepEqual(await handle({action:'load'}),{...config,account:'current',memory:''});
  const {prompt}=await handle({...config,action:'prepare'});
  assert.match(prompt,/Skydive/);
  assert.ok(prompt.includes(JSON.stringify(config)));
@@ -119,7 +120,7 @@ test('game settings persist separately and invalid inputs cannot replace them',a
  assert.match(snapshot,/触发后回查旧门[\s\S]*新出现流光的门[\s\S]*Scene 视图[\s\S]*俯视[\s\S]*切回 Game 视图并恢复焦点[\s\S]*最后回查入口/);
  assert.match(current.outbound.task,/保持 Play 运行[\s\S]*不要移动场景对象[\s\S]*切回 Game/);
  const image=snapshot.match(/闪烁门参考图：(.+)$/m)[1];
- assert.equal(image,path.resolve(__dirname,'../skills/game-runner/references/flashing-door.png'));
+ assert.equal(image,path.resolve(__dirname,'../skills/game-runner/projects/K2/references/flashing-door.png'));
  assert.equal(fs.readFileSync(image).subarray(1,4).toString(),'PNG');
  assert.match(snapshot,/躲避怪物[\s\S]*走进光圈，直接接触队友[\s\S]*走进光圈接触物件/);
  assert.match(snapshot,/错误弹窗即使不阻塞游戏也要记录/);

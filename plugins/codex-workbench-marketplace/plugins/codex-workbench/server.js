@@ -73,6 +73,7 @@ tools.push({
  inputSchema:{type:'object',properties:{choose:{type:'boolean'}},additionalProperties:false},
  _meta:appOnly,
 });
+const knowledge=require('./features/game-knowledge');
 const gameTest = require('./features/game-test');
 const gameChat = new Session();
 for(const action of frontendActions){
@@ -124,7 +125,7 @@ async function gameConversation(name,args){
  switch(name){
   case 'game_start':return gameChat.start(require('node:os').tmpdir(),{game:true});
   case 'game_send':{
-   const config=await gameTest.handle({action:'load'});
+   const config=knowledge.card(knowledge.load());
    const context=config.root?'当前游戏测试配置（仅作参考）：'+JSON.stringify(config)+'\n':'';
    return gameChat.send(context+args.text,{images:args.images,files:args.files});
   }
@@ -139,8 +140,10 @@ tools.push({
  name:'game_test',description:'游戏测试配置和 SendTask 命令行操作',
  inputSchema:{type:'object',required:['action'],additionalProperties:false,properties:{
   action:{type:'string',enum:['load','choose','servers','save','prepare','run','append','status','stop','memory','feedback','issue-report','open-report','copy-report']},
+  allowHttp:{type:'boolean'},
   feedbackId:{type:'string',pattern:'^[a-f0-9]{24}$'},
   resumeDraft:{type:'boolean'},confirmed:{type:'boolean'},text:{type:'string',maxLength:12000},account:{enum:['current','new'],type:'string'},mode:{enum:['current','list','custom'],type:'string'},
+  game:{type:'string',enum:[...knowledge.games,'all']},scope:{type:'string',enum:knowledge.scopes},skillMode:{type:'string',enum:knowledge.modes},
   ...Object.fromEntries(Object.entries(gameTest.fields).map(([key,maxLength])=>[key,{type:'string',maxLength}]))
  }},
  _meta:appOnly,
@@ -188,9 +191,14 @@ const response=data=>({content:[{type:'text',text:JSON.stringify(data)}]});
 async function result(m){switch(m.method){case 'initialize':return {protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{},resources:{}},serverInfo:{name:'selfagent-plugin',version}};case 'ping':return {};case 'tools/list':return {tools};case 'resources/list':return {resources:[{uri:URI,name:'SelfAgent 插件',mimeType}]};case 'resources/read':if(m.params?.uri!==URI)throw {code:-32602,message:'Unknown resource'};return {contents:[{uri:URI,mimeType,text:fs.readFileSync(path.join(__dirname,'index.html'),'utf8')}]};case 'tools/call':{const name=m.params?.name;try{
  if(name?.startsWith('assistant_'))return response(await assistantConversation(name,m.params.arguments||{}));
  if(name==='game_test'){
-  const args=m.params.arguments,result=await gameTest.handle(args);
+  const args=m.params.arguments;
+  const initial=args.action==='load'?knowledge.load():null;
+  const result=initial?knowledge.card(initial):await gameTest.handle(args);
   if(['load','run','memory'].includes(args.action)){
    const config=result.config||result;
+   const state=initial||knowledge.load();
+   const profiles=knowledge.suggestions(state);
+   config.library={profiles,memories:state.memories,matchRules:knowledge.matchRules};
    config.servers=require('./features/game-servers').servers(config.root);
   }
   return response(result);

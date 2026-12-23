@@ -14,7 +14,7 @@ function inspect(input) {
  const bridge = has(path.join(game, 'Assets', 'Editor', 'ProfilerAnalysis', 'ProfileData', 'ProfilerWatchBridge.cs'));
  const editorInstance = has(path.join(game, 'Library', 'EditorInstance.json'));
  const network=has(path.join(game,'Tools/UnityTracepoint/network_watch.py'))&&has(path.join(game,'Assets/Editor/NetworkAnalysis/NetworkWatchBridge.cs'));
- return {root, trace, profiler, bridge, network, editorInstance, recording:'unknown'};
+ return {root,...require('./project-identity').describe(root), trace, profiler, bridge, network, editorInstance, recording:'unknown'};
 }
 function save(root,scope) { const configFile=configPath(scope); const result=inspect(root); fs.mkdirSync(configDir,{recursive:true}); const tmp=configFile+'.'+process.pid+'.tmp'; try { fs.writeFileSync(tmp,JSON.stringify({root:result.root}),{mode:0o600}); fs.renameSync(tmp,configFile); } finally { try { fs.unlinkSync(tmp); } catch(e) { if(e.code!=='ENOENT') throw e; } } return result; }
 function load(scope) { const configFile=configPath(scope); let data; try {data=JSON.parse(fs.readFileSync(configFile,'utf8'));} catch(e) {if(e.code==='ENOENT')return null; throw Error('无法读取工程绑定配置');} return inspect(data.root); }

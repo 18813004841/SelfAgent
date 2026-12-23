@@ -56,7 +56,7 @@ def connect(body):
             if not isinstance(grant.get("actions", []), list):
                 raise TypeError()
             cfg.update(actions=[k for k in php.ACTIONS if k in grant.get("actions", [])],
-                       backpack=grant.get("backpack"))
+                       backpack=grant.get("backpack"), test_fpid=grant.get("testFpid"))
         except PermissionError:
             raise PermissionError("当前账号和地址未获授权，或授权配置不可读") from None
         except (KeyError, TypeError, ValueError, OSError) as exc:
@@ -76,6 +76,12 @@ def dispatch(op, body):
         return connect(body)
     if user is None:
         raise PermissionError("请先连接 PhpRay")
+    if op == "game/fpid":
+        cfg = gm.environments(user).get(body.get("environment"))
+        if not cfg or cfg["url"] != body.get("targetUrl"):
+            raise PermissionError("请核对查重服务器")
+        from game_fpid import candidate
+        return candidate(cfg, body, php)
     if op == "sync" and not user["is_admin"]:
         # Permit refreshing the user's own read-only cache, without granting execution.
         cfg = gm.environments(user).get(body.get("environment"))

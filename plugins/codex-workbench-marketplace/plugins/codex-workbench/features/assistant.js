@@ -25,6 +25,11 @@ const reviewGuide='结束前自检：对照用户原问题，是否解释了为�
 const reproductionGuide='先记录初始画面，每次只改变一个条件，逐步对比预期和实际。记录首次异常步骤、正常对照和可重复性。未复现时说明已试路径与阻塞。仅做可逆操作，不购买、不消耗资源、不修改账号数据。';
 function approval(action,text,config,root,resumeDraft,reproduce){
  const {servers}=require('./game-servers');
+ if(action==='run'&&(root||config.root)){
+  const knowledge=require('./game-knowledge');
+  const fresh=knowledge.defaults(knowledge.load(),root||config.root);
+  config=fresh;
+ }
  const rows=action==='run'?servers(root||config.root):[];
  const custom='Custom 自定义';
  const selected=(!root||root===config.root)&&rows.find(x=>x.label===config.server||x.name===config.server);
@@ -36,9 +41,12 @@ function approval(action,text,config,root,resumeDraft,reproduce){
   {id:'branch',type:'text',label:'分支',default:config.branch},
   {id:'server',type:'select',label:'服务器 · F1 tab2',options:['当前服务器',...rows.map(x=>x.label),custom],
    default:reproduce?'当前服务器':choosing?'':config.mode==='custom'&&(!root||root===config.root)?custom:selected?.label||'当前服务器'},
+  {id:'game',type:'select',label:'游戏项目',options:['按工程识别','K2','K1','军团'],default:require('./project-identity').labels[config.game]||'按工程识别'},
+  {id:'skillMode',type:'select',label:'操作技能',options:['自动匹配','主城','战斗副本','主城和战斗副本','仅基础流程'],default:'自动匹配'},
   {id:'customServer',type:'url',label:'完整服务器地址',showIf:{id:'server',value:custom},
    default:config.mode==='custom'&&(!root||root===config.root)?config.server:''},
   {id:'account',type:'radio',label:'账号',options:['当前账号','创建新号'],default:'当前账号'},
+  {id:'fpidHttp',type:'boolean',required:false,label:'K1 / 军团新号允许通过可信测试服 HTTP 查重（认证信息未加密）',showIf:{id:'account',value:'创建新号'}},
   {id:'skill',type:'textarea',label:'补充步骤',default:config.skill,required:false}
  );
  return {title:'Skydive · '+(reproduce?'复现问题':operations[action]),approval:true,native:true,fields,
@@ -189,6 +197,9 @@ class AssistantTools {
    }
    if(action==='run'){
     const {root,branch,server,skill,account}=values;
+    if(values.fpidHttp===true)input.allowHttp=true;
+    if(values.game&&values.game!=='按工程识别')input.game=values.game==='军团'?'Legion':values.game;
+    if(values.skillMode)input.skillMode=({'自动匹配':'auto','主城':'city','战斗副本':'battle','主城和战斗副本':'both','仅基础流程':'basic'})[values.skillMode];
     const mode=server==='当前服务器'?'current':server==='Custom 自定义'?'custom':'list';
     Object.assign(input,{root,branch,server:mode==='custom'?values.customServer:server,skill,mode,
      account:account==='创建新号'?'new':'current',resumeDraft:resume&&values.text===text});
@@ -202,7 +213,7 @@ class AssistantTools {
     this.reproductionId=reproduce?result.feedbackId:null;
     if(result.state==='running'&&result.config?.root)this.project={root:result.config.root};
    }
-   return {state:result.state,message:result.message,goal:input.text};
+   return {state:result.state,message:result.message,goal:input.text,...(result.loaded?{loaded:result.loaded}:{})};
   }finally{this.busy=false;}
  }
  async player(state,goal,signal){

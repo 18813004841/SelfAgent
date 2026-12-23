@@ -1,0 +1,11 @@
+[
+  {
+    "url": "http://koa-qa.kingsgroup.cn:8092/index.php",
+    "username": "test",
+    "actions": [],
+    "testFpid": {
+      "K1": { "min": null, "max": null, "zeroMeansNoRole": false },
+      "Legion": { "min": null, "max": null, "zeroMeansNoRole": false }
+    }
+  }
+]

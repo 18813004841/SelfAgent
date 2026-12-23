@@ -26,6 +26,16 @@ test('current K1 server resolves F1 addresses and excludes live or unknown hosts
  assert.equal((await resolve(hosts[2])).url,'http://koa-cn-review.kingsgroup.cn:8092/index.php');
  await assert.rejects(resolve(hosts[3]));
  await assert.rejects(resolve('not-listed.invalid'));
+ const {accountTarget}=require('../features/game-servers');
+ for(const [game,product] of [['K1','King of Avalon'],['Legion','Last Fiefdom']]){
+  write('Game/ProjectSettings/ProjectSettings.asset','companyName: FunPlus\nproductName: '+product+'\n');
+  const lookup=host=>accountTarget({root,game,mode:'custom',server:'http://'+host+'/api/'});
+  const qa=await lookup(hosts[0]);
+  assert.equal(qa.username,'test');
+  assert.equal(qa.password,qa.username);
+  await assert.rejects(lookup(hosts[1]));
+  await assert.rejects(lookup(hosts[3]));
+ }
 });
 
 test('project connection keeps credentials in the bridge and blocks stale targets',async()=>{

@@ -4,8 +4,9 @@ const path=require('node:path');
 const {configDir}=require('./project');
 
 class DirectGM {
- constructor(dataDir=path.join(configDir,'k1-gm')){
+ constructor(dataDir=path.join(configDir,'k1-gm'),fallbackPolicy){
   this.dataDir=dataDir;
+  this.fallbackPolicy=fallbackPolicy;
   this.generation=0;
   this.sequence=0;
   this.pending=new Map();
@@ -24,7 +25,7 @@ class DirectGM {
  }
  start(){
   const child=this.child=spawn('python',['-I','-B','-X','utf8','-u',path.join(__dirname,'k1','bridge.py')],{
-   env:{...process.env,SELFAGENT_GM_DATA:this.dataDir},stdio:['pipe','pipe','ignore'],windowsHide:true
+   env:{...(this.fallbackPolicy?{SELFAGENT_K1_POLICY:this.fallbackPolicy}:{}),...process.env,SELFAGENT_GM_DATA:this.dataDir},stdio:['pipe','pipe','ignore'],windowsHide:true
   });
   const failed=()=>{if(child===this.child)this.close('K1 GM 进程不可用，请检查 Python 3 和插件安装。');};
   child.once('error',failed);

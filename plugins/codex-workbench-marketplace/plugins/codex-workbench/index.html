@@ -622,19 +622,29 @@ html:has(#frontend-function[open]){overflow:hidden}
     <fieldset id="game-fields">
      <div class="game-card-head"><h2 id="game-heading">确认运行参数</h2><span>待确认</span></div>
      <p id="game-hint"></p>
+     <div class="game-target" id="game-project-row">
+      <label>游戏项目<select id="game-project" required><option value="">请选择项目</option><option>K2</option><option>K1</option><option value="Legion">军团</option><option id="game-global" value="all" hidden>全部项目（共享）</option></select></label>
+      <label id="game-mode-field">操作技能<select id="game-skill-mode"><option value="auto">按目标自动匹配</option><option value="city">主城</option><option value="battle">战斗副本</option><option value="both">主城和战斗副本</option><option value="basic">仅基础流程</option></select></label>
+      <label id="game-scope-field">记忆范围<select id="game-scope"><option value="general">通用</option><option value="city">主城</option><option value="battle">战斗副本</option></select></label>
+     </div>
      <fieldset id="game-parameters">
+      <p id="game-project-note"></p>
       <div><label for="game-root">Unity 工程目录</label>
        <div class="game-path"><input id="game-root" required maxlength="1024" placeholder="本机工程绝对路径"><button id="game-choose" type="button">选择目录</button></div>
       </div>
       <div class="game-target">
-       <label>分支<input id="game-branch" required maxlength="255" placeholder="例如 develop"></label>
-       <label>账号<select id="game-account"><option value="current">使用当前账号</option><option value="new">仅本次创建一个新号</option></select></label>
+       <label>分支<input id="game-branch" required maxlength="255" placeholder="未识别当前分支，请填写"></label>
+       <label>账号<select id="game-account"><option value="current">使用当前账号</option><option id="game-account-new" value="new">仅本次创建一个新号</option></select></label>
        <label>服务器<select id="game-mode"><option value="current">保持当前服务器</option><option value="list">从 F1 列表选择</option><option value="custom">Custom 自定义</option></select></label>
        <label id="server-field"><span id="server-label">服务器名称或编号</span><select id="game-server-list" hidden aria-label="F1 服务器名称和地址"></select><input id="game-server" maxlength="512"></label>
       </div>
+      <div id="game-account-plan" hidden>
+       <p>插件在目标测试服随机选取 FPID，通过 PhpRay 查重。仅确认未占用才发送给 Skydive。最多尝试 5 个候选，查询异常时停止。</p>
+       <label><input id="game-fpid-http" type="checkbox" style="display:inline-block;width:auto;min-height:auto"> 允许本次使用可信测试服 HTTP 查询（认证信息未加密）</label>
+      </div>
       <label>补充测试步骤（可选）<textarea id="game-skill" maxlength="4096" rows="2" placeholder="例如：先完成新手引导"></textarea></label>
      </fieldset>
-     <details id="game-recall" hidden><summary>本次使用的长期记忆</summary><p id="game-recall-text" style="white-space:pre-wrap"></p></details>
+     <details id="game-recall" hidden><summary>本次加载的长期记忆</summary><p id="game-recall-text" style="white-space:pre-wrap"></p></details>
      <label id="game-goal-field"><span id="game-goal-label">游戏目标</span><textarea id="game-goal" maxlength="12000" rows="2"></textarea></label>
      <p id="game-error" role="alert"></p>
      <div class="game-actions"><button id="game-cancel" type="button">取消</button><button id="game-save" type="submit">确认运行</button></div>
@@ -1528,7 +1538,56 @@ $('back').onclick=()=>{
 document.getElementById('analysis-back').onclick=()=>document.getElementById('back').click();let id=0;const pending=new Map();function request(method,params,timeout=70000){return new Promise((resolve,reject)=>{const i=++id,t=setTimeout(()=>{pending.delete(i);reject(Error('宿主未响应'));},timeout);pending.set(i,{resolve,reject,t});window.parent.postMessage({jsonrpc:'2.0',id:i,method,params},'*');});}window.addEventListener('message',e=>{if(e.source!==window.parent||e.data?.jsonrpc!=='2.0')return;const p=pending.get(e.data.id);if(!p)return;pending.delete(e.data.id);clearTimeout(p.t);e.data.error?p.reject(Error(e.data.error.message||'请求失败')):p.resolve(e.data.result);});async function call(name,args={},timeout=70000){const r=await request('tools/call',{name,arguments:args},timeout),t=r?.content?.find(x=>x.type==='text')?.text||'';if(r?.isError)throw Error(t||'操作失败');return JSON.parse(t);}$('frontend-back').onclick=()=>$('back').click();
 let gamePending=null,gameConfig={},gameLocked=false,gameReply=null,gameRunning=false;
 const gameKeys=['root','branch','server','skill','account','mode'];
+const projectLabel=id=>({Legion:'军团',all:'全部项目'})[id]||id;
+function needsFpid(){
+ return gamePending?.action==='run'&&['K1','Legion'].includes($('game-project').value)&&$('game-account').value==='new';
+}
+function updateAccountPlan(){
+ if(gamePending?.action!=='run'||gamePending.resumeDraft)return;
+ const active=needsFpid();
+ $('game-account-plan').hidden=!active;
+ $('game-fpid-http').checked=false;
+ $('game-fpid-http').required=active;
+ $('game-save').textContent=active?'查重并运行':'确认运行';
+ $('game-error').textContent='';
+}
+$('game-account').onchange=updateAccountPlan;
+function refreshKnowledge(){
+ const id=$('game-project').value,scope=$('game-scope').value;
+ const memories=gameConfig.library?.memories;
+ if(gamePending?.action==='memory'){
+  const key=id+'/'+scope;
+  gamePending.edits??=new Map();
+  if(gamePending.memoryKey)gamePending.edits.set(gamePending.memoryKey,$('game-goal').value);
+  gamePending.memoryKey=key;
+  const saved=memories?memories[id]?.[scope]:gameConfig.memory;
+  $('game-goal').value=gamePending.edits.get(key)??[saved,gamePending.added].filter(Boolean).join('\n');
+  return;
+ }
+ const mode=$('game-skill-mode').value;
+ const rules=gameConfig.library?.matchRules;
+ const goal=$('game-goal').value.trim();
+ const text=goal?goal+'\n'+$('game-skill').value.trim():'';
+ const both=mode==='both'||(mode==='auto'&&(!rules||!text||new RegExp(rules.both).test(text)));
+ const chosen=['city','battle'].filter(key=>both||mode===key||(mode==='auto'&&new RegExp(rules[key],'i').test(text)));
+ const lines=[];
+ if(id&&memories)for(const game of ['all',id]){
+  for(const [key,name] of Object.entries({general:'通用',city:'主城',battle:'战斗副本'})){
+   if(key!=='general'&&!chosen.includes(key))continue;
+   const text=memories[game]?.[key];
+   if(text)lines.push(projectLabel(game)+' · '+name+'\n'+text);
+  }
+ }
+ const preview=memories?lines.join('\n\n'):gameConfig.memory;
+ $('game-recall').hidden=gamePending?.action!=='run'||!preview;
+ $('game-recall-text').textContent=preview||'';
+ const loaded=['基础流程',...chosen.map(key=>key==='city'?'主城':'战斗副本')];
+ $('game-project-note').textContent=!id?'选择工程目录后自动识别项目，无法识别时请手选。':
+  projectLabel(id)+' · '+loaded.join(' + ')+' · '+(lines.length?lines.length+' 组记忆':'暂无匹配记忆')+
+  (id==='K2'?'':'。新号通过 PhpRay 查重。');
+}
 function fillGame(config){
+ $('game-skill-mode').value='auto';
  for(const key of gameKeys)$('game-'+key).value=config[key]||'';
  $('game-account').value='current';
  $('game-mode').value=config.mode||(config.server?'list':'current');
@@ -1549,9 +1608,12 @@ function refreshOnRoot(root,reset,show){
   reset();
   timer=setTimeout(async()=>{
    const path=root.value.trim();
-   let rows=[];
-   try{if(path)rows=(await call('game_test',{action:'servers',root:path})).servers||[];}catch{}
-   if(id===version)show(rows);
+   let rows=[],game='',data={};
+   try{if(path){
+    data=await call('game_test',{action:'servers',root:path});
+    rows=data.servers||[];game=data.game||'';
+   }}catch{}
+   if(id===version&&path===root.value.trim())show(rows,game,data);
   },300);
  };
 }
@@ -1559,11 +1621,21 @@ function bindServerCard(node){
  const root=node.querySelector('.cc-field[data-type="path"] input');
  const select=node.querySelector('.cc-field select');
  if(!root||!select)return;
+ const branch=node.querySelector('.cc-field[data-type="text"] input');
+ const project=node.querySelectorAll('.cc-field select')[1];
+ const skillMode=node.querySelectorAll('.cc-field select')[2];
  root.oninput=refreshOnRoot(root,()=>{
+  if(branch)branch.value='';
+  if(skillMode)skillMode.value='自动匹配';
   node.querySelector('input[type="url"]').value='';
+  const steps=node.querySelectorAll('textarea')[1];
+  if(steps){steps.value='';steps.dispatchEvent(new Event('input',{bubbles:true}));}
+  if(project){project.value='按工程识别';project.dispatchEvent(new Event('input',{bubbles:true}));}
   select.replaceChildren(serverOption('正在读取工程…',''));
   select.dispatchEvent(new Event('input',{bubbles:true}));
- },rows=>{
+ },(rows,game,data)=>{
+  if(branch&&!branch.value)branch.value=data.branch||'';
+  if(project&&game&&project.value==='按工程识别')project.value=projectLabel(game);
   select.replaceChildren(serverOption(rows.length?'请选择':'未读取到 F1 列表，请选当前服或自定义',''),
    serverOption('当前服务器'),...rows.map(r=>serverOption(r.label)),serverOption('Custom 自定义'));
   select.dispatchEvent(new Event('input',{bubbles:true}));
@@ -1585,18 +1657,78 @@ function gameServerMode(){
  }
  if(!current&&$('game-server').value==='当前服务器')$('game-server').value='';
 }
-$('game-server-list').onchange=()=>{$('game-server').value=$('game-server-list').value;};
-$('game-mode').onchange=()=>{$('game-server').value='';gameServerMode();};
+$('game-server-list').onchange=()=>{$('game-fpid-http').checked=false;$('game-server').value=$('game-server-list').value;};
+$('game-server').oninput=()=>{$('game-fpid-http').checked=false;};
+$('game-mode').onchange=()=>{$('game-fpid-http').checked=false;$('game-server').value='';gameServerMode();};
+async function openRunCard(){
+ if(gameConfig.library?.matchRules&&!await gameAction('load'))return false;
+ return showGameCard('run');
+}
 function showGameCard(action,fromComposer=true){
  if(gameLocked||gamePending)return false;
  const draft=$('game-message').value;
  const run=action==='run',stop=action==='stop',memory=action==='memory';
  gamePending={action,draft,fromComposer};
  gameRows=gameConfig.servers||[];
- const version=++serverRevision;
- $('game-root').oninput=refreshOnRoot($('game-root'),()=>{
+ const project=$('game-project'),root=$('game-root');
+ $('game-project-row').hidden=project.disabled=!run&&!memory;
+ $('game-global').hidden=$('game-global').disabled=!memory;
+ $('game-mode-field').hidden=$('game-skill-mode').disabled=!run;
+ $('game-scope-field').hidden=!memory;
+ $('game-scope').value='general';
+ project.value=gameConfig.game||'';
+ let version=++serverRevision;
+ const profile=id=>gameConfig.library?.profiles[id]||{};
+ root.oninput=refreshOnRoot(root,()=>{
+  version=++serverRevision;
   gameRows=[];$('game-server').value='';gameServerMode();
- },rows=>{if(version===serverRevision){gameRows=rows;gameServerMode();}});
+  $('game-skill-mode').value='auto';
+  project.value='';
+  updateAccountPlan();
+  $('game-skill').value='';
+  $('game-branch').value='';
+  refreshKnowledge();
+ },(rows,detected,data)=>{
+  if(version!==serverRevision||gamePending?.action!=='run')return;
+  gameRows=rows;
+  project.value=detected;
+  updateAccountPlan();
+  if(!$('game-branch').value)$('game-branch').value=data.branch||'';
+  if(!$('game-skill').value)$('game-skill').value=data.skill||'';
+  gameServerMode();refreshKnowledge();
+ });
+ project.onchange=async()=>{
+  if(memory){refreshKnowledge();return;}
+  const manual=project.value;
+  const rev=++serverRevision;
+  const saved=profile(manual);
+  const path=saved.root||(root.value===gameConfig.root&&gameConfig.game&&gameConfig.game!==manual?'':root.value);
+  gameRows=[];
+  const requested=$('game-account').value;
+  fillGame({...saved,root:path,branch:''});
+  $('game-account').value=requested;
+  updateAccountPlan();
+  refreshKnowledge();
+  if(!path)return;
+  try{
+   const data=await call('game_test',{action:'servers',root:path});
+   if(rev!==serverRevision)return;
+   gameRows=data.servers||[];
+   if(!$('game-branch').value)$('game-branch').value=data.branch||'';
+   gameServerMode();
+  }catch{/* Allow manual entry when no F1 list is available. */}
+ };
+ $('game-branch').onchange=async()=>{
+  if(project.value||!root.value)return;
+  const rev=serverRevision;
+  const branch=$('game-branch').value;
+  try{
+   const data=await call('game_test',{action:'servers',root:root.value,branch});
+   if(rev===serverRevision&&!project.value&&branch===$('game-branch').value){project.value=data.game||'';updateAccountPlan();refreshKnowledge();}
+  }catch{/* User may select the project manually. */}
+ };
+ $('game-scope').onchange=$('game-skill-mode').onchange=refreshKnowledge;
+ $('game-goal').oninput=$('game-skill').oninput=run?refreshKnowledge:null;
  fillGame(gameConfig);
  if(run){
   if(/不(?:要|用|需|需要)?(?:创建|建|用)?新(?:号|账号)|当前账号|已有账号|原账号|旧号|(?:继续|沿用|刚建|刚创|刚生成|已创|上次|之前|不要重复|无需).{0,10}新(?:号|账号)/.test(draft))$('game-account').value='current';
@@ -1607,7 +1739,7 @@ function showGameCard(action,fromComposer=true){
    if(i<0||/[a-z0-9]/i.test(draft.charAt(i+name.length)))return false;
    return /(?:服务器|选服|切服|切到|切换到|登[录陆]|服|在)\s*[:：]?\s*$/.test(draft.slice(0,i))||/^(qa\d+|t\d+|k2master)$/i.test(name);
   });
-  const server=matches.length===1?[matches[0].name]:!gameRows.length&&draft.match(/\b(?:K2Master|T[1-8]|Alliance2|Review)\b/i);
+  const server=matches.length===1?[matches[0].name]:!gameRows.length&&project.value==='K2'&&draft.match(/\b(?:K2Master|T[1-8]|Alliance2|Review)\b/i);
   if(/当前服务器|默认服务器|不切服|保持当前服/.test(draft))$('game-mode').value='current';
   else if(url||server){
    $('game-mode').value=url?'custom':'list';
@@ -1625,17 +1757,18 @@ function showGameCard(action,fromComposer=true){
  $('game-goal-label').textContent=run?'游戏目标（留空时自由操作 5 分钟）':'追加内容';
  $('game-goal').value=stop?'':draft.trim();
  $('game-save').textContent=run?'确认运行':stop?'确认停止':'确认追加';
- $('game-recall').hidden=!run||!gameConfig.memory;
- $('game-recall-text').textContent=gameConfig.memory||'';
+ $('game-recall').hidden=true;
  $('game-goal').maxLength=memory?4096:12000;
  if(memory){
   const added=fromComposer?draft.trim().replace(/^(?:请)?记住[：:，,\s]*/,''):'';
   $('game-heading').textContent='确认长期记忆';
-  $('game-hint').textContent='保存在本机插件中，供后续所有游戏测试使用。不会发送给当前任务。清空后保存可删除，请勿记录凭据。';
+  $('game-hint').textContent='保存在本机插件中，下次运行时按项目和技能加载。选择「全部项目」才会共享。不会发送给当前任务。清空后保存可删除，请勿记录凭据。';
   $('game-goal-label').textContent='游戏经验（每行一条）';
-  $('game-goal').value=[gameConfig.memory,added].filter(Boolean).join('\n');
+  gamePending.added=added;
   $('game-save').textContent='保存记忆';
  }
+ if(run)updateAccountPlan();
+ if(run||memory)refreshKnowledge();
  $('game-goal').rows=memory?7:2;
  $('game-status').textContent=$('game-error').textContent='';
  $('game-empty').hidden=true;
@@ -1648,6 +1781,7 @@ function showGameCard(action,fromComposer=true){
  return false; // Keep the original composer draft until explicit approval.
 }
 function closeGameCard(){
+ ++serverRevision;
  gamePending=null;
  $('game-test').hidden=true;
  $('game-form').hidden=false;
@@ -1799,7 +1933,20 @@ function reviewGameReply(text){
  gameServerMode();
  $('game-skill').value='';
  $('game-goal').value=next;
+ refreshKnowledge();
  gamePending.parentRound=round;
+
+ updateAccountPlan();
+ if(gameConfig.library?.matchRules){
+  const pending=gamePending,rev=serverRevision;
+  $('game-branch').value='';
+  call('game_test',{action:'servers',root:$('game-root').value}).then(data=>{
+   if(gamePending!==pending||rev!==serverRevision||$('game-branch').value)return;
+   $('game-branch').value=data.branch||'';
+   gameRows=data.servers||[];
+   gameServerMode();
+  }).catch(()=>{/* Keep manual branch entry available. */});
+ }
 }
 async function gameAction(action,confirmed=null){
  if(gameLocked || (action==='load' && gamePending))return false;
@@ -1810,15 +1957,19 @@ async function gameAction(action,confirmed=null){
   const args={action};
   if(confirmed){
    args.confirmed=true;
+   if((action==='run'||action==='memory')&&$('game-project').value)args.game=$('game-project').value;
+   if(action==='memory')args.scope=$('game-scope').value;
+   if(action==='run')args.skillMode=$('game-skill-mode').value;
    if(action==='run'){
     if(confirmed.resumeDraft)args.resumeDraft=true;
+    if(needsFpid())args.allowHttp=$('game-fpid-http').checked;
     for(const key of gameKeys)args[key]=$('game-'+key).value.trim();
     if(args.mode==='current')args.server='当前服务器';
     if(args.mode==='list'&&gameRows.length)args.server=$('game-server-list').value;
    }
    if(action!=='stop')args.text=$('game-goal').value.trim();
   }
-  const data=await call('game_test',args,action==='choose'?300000:40000);
+  const data=await call('game_test',args,action==='choose'?300000:args.allowHttp?140000:40000);
   status.textContent='';
   if(action==='choose'){
    if(data.root){$('game-root').value=data.root;$('game-root').oninput();}
@@ -1828,13 +1979,13 @@ async function gameAction(action,confirmed=null){
    gameConfig=data.config;
    if(confirmed.fromComposer&&$('game-message').value===confirmed.draft)$('game-message').value='';
    closeGameCard();
-   gameEntry(gameConfig.memory?'已保存长期记忆，下次运行游戏时自动使用。':'已清空长期记忆。');
+   gameEntry(projectLabel(args.game)+' · '+({general:'通用',battle:'战斗副本',city:'主城'})[args.scope]+((data.saved??gameConfig.memory)?'记忆已保存。':'记忆已清空。'));
    updateGameAction();
    return true;
   }
   if(action==='load'||action==='run'){
    gameConfig=data.config||data;
-   $('game-summary').textContent=gameConfig.root?gameConfig.branch+' · '+gameConfig.server:'';
+   $('game-summary').textContent=gameConfig.root?[projectLabel(gameConfig.game),gameConfig.branch,gameConfig.server].filter(Boolean).join(' · '):'';
    if(action==='load')return true;
   }
   if(data.state==='manual'){
@@ -1853,7 +2004,7 @@ async function gameAction(action,confirmed=null){
    $('game-heading').textContent='确认提交已有草稿';
    $('game-hint').textContent=data.message+' 如需修改，请先取消。';
    $('game-save').textContent='确认提交草稿';
-   $('game-parameters').disabled=$('game-goal').disabled=true;
+   $('game-project').disabled=$('game-skill-mode').disabled=$('game-parameters').disabled=$('game-goal').disabled=true;
    $('game-heading').focus();
    return false;
   }
@@ -1864,6 +2015,7 @@ async function gameAction(action,confirmed=null){
   }
   if(action!=='append'||!data.outbound)gameEntry(action==='status'?'查询当前任务状态':action==='stop'?'停止游戏测试':args.text||'运行游戏 · 5 分钟自由测试','user');
   if(action==='run')gameEntry('已确认 · '+(args.account==='new'?'创建新号':'当前账号')+' · '+args.server+' · '+args.branch);
+  if(action==='run'&&data.loaded?.length)gameEntry('已加载技能 · '+data.loaded.join(' · '));
   if(data.outbound)showGameTransfer(action,data.outbound);
   if(gameRound&&(action==='stop'||(action==='status'&&data.state==='idle'))){
    const round=gameRound;
@@ -1893,6 +2045,7 @@ $('game-stop-task').onclick=()=>showGameCard('stop',false);
 $('game-test').onsubmit=event=>{
  event.preventDefault();
  if(!gamePending||gameLocked)return false;
+
  return gameAction(gamePending.action,gamePending);
 };
 $('game-new').onclick=async()=>{
@@ -2766,6 +2919,7 @@ const gameChat=createPluginChat({
   if(action==='talk'||draft.card)return;
   if((draft.images?.length||draft.files?.length)&&($('game-mode-chat').value||'auto')==='auto'&&action==='run')return;
   if(draft.images?.length||draft.files?.length)throw Error('游戏操作仅支持文字，请移除附件后再运行。');
+  if(action==='run')return openRunCard();
   return action==='status'?gameAction('status'):showGameCard(action);
  },
  onSent(draft){
@@ -2820,7 +2974,7 @@ $('game-form').onsubmit=async event=>{
   if(gameSend.disabled||gameChat.active||gameChat.controller.busy())return;
   const payload=gameChat.attachments.read();
   if(!payload||payload.images?.length||payload.files?.length){$('game-status').textContent='运行时仅支持文字。';return;}
-  return showGameCard('run');
+  return openRunCard();
  }
  await submitGame(event);
  updateGameAction();
@@ -3196,7 +3350,7 @@ $('new-chat').onclick=()=>analysisCommand(async()=>{
  renderProfiler();
  renderTrace();
 },'停止');
-async function loadProject(root){try{const d=await call('analysis_project',root?{root}:{});if(!d){$('project-path').textContent='未绑定';$('project-status').textContent='请先绑定工程目录。';return;}$('project-root').value=d.root;$('project-path').textContent=d.root;const missing=[!d.trace&&'堆栈 CLI',!d.profiler&&'Profiler CLI',!d.bridge&&'Editor 采样桥'].filter(Boolean);$('project-status').textContent=missing.length?'未找到 '+missing.join('、'):'';}catch(e){$('project-status').textContent=e.message;}}$('save-path').onclick=()=>loadProject($('project-root').value);$('bind').onclick=async()=>{$('bind').disabled=true;$('project-status').textContent='请选择工程目录…';try{const d=await call('analysis_choose_project',{},310000);if(d.cancelled){$('project-status').textContent='已取消选择，工程绑定未改变。';}else{await loadProject();}}catch(e){$('project-status').textContent=e.message;}finally{$('bind').disabled=false;}};async function check(){$('check').disabled=true;$('install').hidden=true;$('status').textContent='正在检查更新…';try{const d=await call('plugin_check_updates');$('status').textContent=d.available?`发现新版本 ${d.latest}`:`插件源版本 ${d.latest}，当前无需更新。`;$('install').hidden=!d.available;}catch(e){$('status').textContent=`检查更新失败：${e.message}`;}finally{$('check').disabled=false;}}$('check').onclick=check;
+async function loadProject(root){try{const d=await call('analysis_project',root?{root}:{});if(!d){$('project-path').textContent='未绑定';$('project-status').textContent='请先绑定工程目录。';return;}$('project-root').value=d.root;$('project-path').textContent=[projectLabel(d.game),d.branch,d.root].filter(Boolean).join(' · ');const missing=[!d.trace&&'堆栈 CLI',!d.profiler&&'Profiler CLI',!d.bridge&&'Editor 采样桥'].filter(Boolean);$('project-status').textContent=missing.length?'未找到 '+missing.join('、'):'';}catch(e){$('project-status').textContent=e.message;}}$('save-path').onclick=()=>loadProject($('project-root').value);$('bind').onclick=async()=>{$('bind').disabled=true;$('project-status').textContent='请选择工程目录…';try{const d=await call('analysis_choose_project',{},310000);if(d.cancelled){$('project-status').textContent='已取消选择，工程绑定未改变。';}else{await loadProject();}}catch(e){$('project-status').textContent=e.message;}finally{$('bind').disabled=false;}};async function check(){$('check').disabled=true;$('install').hidden=true;$('status').textContent='正在检查更新…';try{const d=await call('plugin_check_updates');$('status').textContent=d.available?`发现新版本 ${d.latest}`:`插件源版本 ${d.latest}，当前无需更新。`;$('install').hidden=!d.available;}catch(e){$('status').textContent=`检查更新失败：${e.message}`;}finally{$('check').disabled=false;}}$('check').onclick=check;
 async function restartCodex(installedVersion){
   $('restart').disabled=true;
   try{
@@ -3228,5 +3382,5 @@ $('install').onclick=async()=>{
   $('status').textContent=`已安装 v${installedVersion}，正在准备重启 Codex…`;
   await restartCodex(installedVersion);
 };
-if(window.parent===window){$('status').textContent='未连接插件宿主';return;}request('ui/initialize',{appInfo:{name:'SelfAgent 插件',version:'1.0.102'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async()=>{window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');const d=await call('plugin_info');$('version').textContent='v'+d.version;await check();}).catch(e=>{$('status').textContent=`插件连接失败：${e.message}`;});})();
+if(window.parent===window){$('status').textContent='未连接插件宿主';return;}request('ui/initialize',{appInfo:{name:'SelfAgent 插件',version:'1.0.109'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async()=>{window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*');const d=await call('plugin_info');$('version').textContent='v'+d.version;await check();}).catch(e=>{$('status').textContent=`插件连接失败：${e.message}`;});})();
 </script></body></html>

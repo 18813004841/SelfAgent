@@ -380,7 +380,7 @@ test('single submit button opens the free-play card without dispatching',async()
 });
 
 test('matching Skydive draft stays on the card until explicitly submitted',async()=>{
- const config={root:'E:/Game',branch:'qa',server:'dev',skill:'技能'};
+ const config={root:'E:/Game',branch:'qa',server:'dev',skill:'技能',game:'K2',skillMode:'auto'};
  const runs=[];
  const {$}=mount({game_test:args=>{
   if(args.action==='load')return config;
@@ -403,8 +403,57 @@ test('matching Skydive draft stays on the card until explicitly submitted',async
  assert.equal($('game-test').hidden,true);
 });
 
+test('K1 and Legion request an explicit HTTP decision and submit no user-supplied FPID',async()=>{
+ for(const game of ['K1','Legion']){
+  const {$,calls,submit}=mount({game_test:a=>a.action==='load'?{game,root:'D:/test',branch:'qa'}:{state:'idle'}});
+  $('features').children[2].onclick();
+  await settle();
+  await submit('game-form','game-message','创建新账号，主堡升级');
+  assert.equal($('game-save').textContent,'查重并运行');
+  assert.equal($('game-fpid-http').checked,false);
+  $('game-fpid-http').checked=true;
+  await $('game-test').onsubmit({preventDefault(){}});
+  const args=calls.at(-1)[1];
+  assert.equal(args.action,'run');
+  assert.equal(args.allowHttp,true);
+  assert.equal(args.account,'new');
+  assert.equal(args.fpid,undefined);
+ }
+});
+
+test('switching project and memory scope only submits the chosen profile',async()=>{
+ const config={root:'D:/k2',game:'K2',skill:'K2步骤',branch:'master',mode:'custom',server:'old',
+  library:{profiles:{Legion:{root:'D:/legion',branch:'beta',mode:'current'}},
+   memories:{Legion:{battle:'军团副本'},K2:{general:'K2记忆'}}}};
+ const {$,calls,submit}=mount({game_test:a=>a.action==='load'?config:a.action==='servers'?{servers:[],branch:'live/legion'}:{config,state:'idle'}});
+ $('features').children[2].onclick();
+ await settle();
+ await submit('game-form','game-message','进入战斗副本');
+ $('game-project').value='Legion';
+ await $('game-project').onchange();
+ assert.equal($('game-root').value,'D:/legion');
+ assert.equal($('game-branch').value,'live/legion');
+ assert.equal($('game-skill').value,'');
+ assert.equal($('game-server').value,'');
+ $('game-skill-mode').value='battle';
+ $('game-skill-mode').onchange();
+ assert.equal($('game-recall-text').textContent,'军团 · 战斗副本\n军团副本');
+ await $('game-test').onsubmit({preventDefault(){}});
+ assert.equal(calls.at(-1)[1].game,'Legion');
+ assert.equal(calls.at(-1)[1].skillMode,'battle');
+ await submit('game-form','game-message','记住：清点奖励');
+ $('game-project').value='Legion';
+ await $('game-project').onchange();
+ $('game-scope').value='battle';
+ $('game-scope').onchange();
+ assert.equal($('game-goal').value,'军团副本\n清点奖励');
+ await $('game-test').onsubmit({preventDefault(){}});
+ assert.equal(calls.at(-1)[1].scope,'battle');
+ assert.equal(calls.at(-1)[1].game,'Legion');
+});
+
 test('game dispatch serializes submissions, preserves failed drafts and never delegates to the host',async()=>{
- const config={root:'E:/Game',branch:'qa',server:'dev',skill:'技能'};
+ const config={root:'E:/Game',branch:'qa',server:'dev',skill:'技能',game:'K2',skillMode:'auto'};
  let reject=true;
  const {$,calls,submit}=mount({game_test:args=>{
   if(args.action==='load')return config;
@@ -483,7 +532,7 @@ test('free-form goals always open local parameter controls before dispatch',asyn
   ['测试目标：检查是否能进入主城','current','current'],
   ['新号，服务器 http://k2-master.kingsgroup.cn/api/，跑5分钟','new','custom','http://k2-master.kingsgroup.cn/api/']
  ]){
-  const {$,calls,submit}=mount({game_test:()=>({root:'D:/Game',branch:'qa',account:'current',mode:'current'})});
+  const {$,calls,submit}=mount({game_test:()=>({root:'D:/Game',branch:'qa',game:'K2',account:'current',mode:'current'})});
   $('features').children[2].onclick();
   await settle();
   await submit('game-form','game-message',text);

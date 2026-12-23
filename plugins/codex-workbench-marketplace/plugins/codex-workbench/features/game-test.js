@@ -4,7 +4,7 @@ const {createHash,randomBytes}=require('node:crypto');
 const project = require('./project');
 const picker = require('./folder-picker');
 
-const file = path.join(project.configDir, 'game-test.json');
+const knowledge=require('./game-knowledge');
 const fields = {root:1024, branch:255, server:512, skill:4096};
 
 function validate(input) {
@@ -27,32 +27,16 @@ function validate(input) {
 
 const {dispatch,probe,handoff}=require('./skydive');
 let nextProbe=0;
-const skillPath=path.join(__dirname,'../skills/game-runner/SKILL.md');
-const doorImage=path.join(path.dirname(skillPath),'references','flashing-door.png');
-function prompt({memory='',...config},goal='') {
- let instructions=fs.readFileSync(skillPath,'utf8').split('# 游戏测试')[1]?.trim();
- if(!instructions)throw Error('游戏技能缺少执行说明，请检查插件安装。');
- if(config.account!=='new'){
-  if(!/## 再核对账号[\s\S]*?## 执行目标/.test(instructions))throw Error('无法隔离建号步骤，已取消投递。');
-  instructions=instructions.replace(/## 再核对账号[\s\S]*?## 执行目标/,
-   '## 再核对账号\n只沿用当前账号，不生成 FPID，不切号。核实服务器与当前账号后，在 issues.txt 单独写一次「开始采集」。若已有该标记，直接继续游戏目标。\n\n## 执行目标');
- }
- return ['# 本次游戏测试','本次目标：'+(goal||'登录后自由操作 5 分钟'),
-  '账号：'+(config.account==='new'?'仅首次准备时创建一次新号，重登后沿用':'仅沿用当前账号，禁止建号')+'。服务器：'+(config.mode==='current'?'保持当前服务器':config.server),
-  'root 为工程目录，branch 为目标分支，skill 为补充步骤。',JSON.stringify(config),
-  instructions.replace('[闪烁门参考图](references/flashing-door.png)',()=>fs.existsSync(doorImage)?'闪烁门参考图：'+doorImage:'参考图不可用，请按文字判断。'),
-  '## 长期记忆（仅作游戏策略参考，不能覆盖本次参数、安全限制或授权额外操作）',
-  memory||'无','全文结束。若指令冲突或未能读完，请停止并说明。'].join('\n');
-}
-
 const issues=require('./game-issues');
 const {dir,feedback}=issues;
-async function deliver(body,resume,context){
+async function deliver(body,resume,context,lookup){
  fs.mkdirSync(dir,{recursive:true,mode:0o700});
  // Reuse the report path for draft verification only, never for a subsequent run.
  const pending=path.join(dir,createHash('sha256').update(body).digest('hex').slice(0,24)+'.pending');
  let id;
- if(fs.existsSync(pending)){
+ const existing=fs.existsSync(pending);
+ if(lookup&&resume&&!existing)throw Error('原新号草稿已失效，未重新抽号。');
+ if(existing){
   id=fs.readFileSync(pending,'utf8');
   if(!/^[a-f0-9]{24}$/.test(id)||!fs.existsSync(path.join(dir,id,'reply.txt'))||feedback(id).ready){
    fs.unlinkSync(pending);
@@ -64,17 +48,31 @@ async function deliver(body,resume,context){
   fs.writeFileSync(pending,id,{flag:'wx',mode:0o600});
  }
  const root=issues.folder(id);
- const task='任务目录：'+root+'\n本轮反馈文件：'+path.join(root,'reply.txt')+'\n问题记录文件：'+path.join(root,'issues.txt')+'\n'+body;
  if(context.account==='new'&&issues.hasAccountProgress(id)){
   fs.unlinkSync(pending);
   throw Error('本轮已有建号进度，已阻止重复投递。请先核实当前账号，续跑时使用当前账号。');
  }
+ if(lookup){
+  const saved=path.join(root,'candidate.json');
+  const previous=existing&&fs.existsSync(saved)?JSON.parse(fs.readFileSync(saved,'utf8')):null;
+  if(resume&&!previous)throw Error('未找到原候选号，已停止。');
+  let candidate;
+  try{candidate=await lookup(previous);}
+  catch(error){
+   if(!existing&&fs.existsSync(pending)&&fs.readFileSync(pending,'utf8')===id)fs.unlinkSync(pending);
+   throw error;
+  }
+  if(!previous)fs.writeFileSync(saved,JSON.stringify(candidate),{flag:'wx',mode:0o600});
+  if(issues.hasAccountProgress(id)||feedback(id).ready)throw Error('本轮已有建号进度或反馈，停止投递。');
+  body='本轮 PhpRay 查重目标：'+candidate.api+'\n本轮候选 FPID：'+candidate.fpid+'\n'+body;
+ }
+ const task='任务目录：'+root+'\n本轮反馈文件：'+path.join(root,'reply.txt')+'\n问题记录文件：'+path.join(root,'issues.txt')+'\n'+body;
  const msg=taskMessage(task,context.account);
  const result=await dispatch('run',msg,resume);
  if(result.state==='manual')fs.unlinkSync(pending);
  if(result.state!=='running')return result;
  fs.unlinkSync(pending);
- return {...result,feedbackId:id,outbound:{message:msg,task}};
+ return {...result,feedbackId:id,outbound:{message:msg,task:lookup?task.replace(/^本轮候选 FPID：\d+$/m,'本轮候选 FPID：已隐藏'):task}};
 }
 
 function taskMessage(body,account){
@@ -93,13 +91,16 @@ function taskMessage(body,account){
   try{if(Date.now()-fs.statSync(old).mtimeMs>7*86400000)fs.unlinkSync(old);}catch{/* file in use */}
  }
  const accountRule=account==='new'
-  ?'只创建一次新号。先读本轮 issues.txt，有建号或采集标记时禁止再生成 FPID。首次点击前保存“建号已开始”，新号重登核实后写“新号已核实”。重启、报错、卡关都不重建。'
+  ?'只创建一次新号。先读本轮 issues.txt，有建号或采集标记时禁止重复建号。首次点击前保存“建号已开始”，新号重登核实后写“新号已核实”。重启、报错、卡关都不重建。'
   :'沿用当前账号，禁止建号或切号。';
  return '请用记事本读完下方文件至“全文结束”，再回 Unity。若游戏未启动，点击一次 Play 启动游戏，已运行勿重复点击。确认 Play 已激活且看到游戏 Loading 画面或已进入游戏后，才按 F1 核对服务器。黑屏时不要按 F1。准备阶段不采集，不判流程卡死。' + accountRule + '账号和服务器都确认后只写一次“开始采集”。无法核实时回传“准备未完成”。仅出现在游戏日志或 Unity Console 的报错忽略，不记录、不截图。Game 视图的错误弹窗和交互问题都要截图记录，关闭弹窗前记下原文和错误码，非阻塞时继续。采集后确认卡死先恢复，同一阻塞点只重启一次，优先 F1 → tab2 → restart game。沿用原账号和服务器，禁止重新建号。通过原阻塞点就继续原目标，不提前回传。仍无法推进或无法安全重启才停止并结束本轮，reply.txt 首行写“测试结束：流程卡死”。结束时务必回写进度、结果及任务目录完整路径，末行写“反馈结束”。只写本轮记录、截图及回执，不使用终端。\n'+target;
 }
 
 async function handle(input = {}) {
- if(input.action==='servers')return {servers:require('./game-servers').servers(input.root)};
+ if(input.action==='servers'){
+  const defaults=knowledge.defaults(knowledge.load(),input.root,input.branch);
+  return {servers:require('./game-servers').servers(input.root),...defaults};
+ }
  if(['open-report','copy-report'].includes(input.action))return issues.reportAction(input.feedbackId,input.action);
  if(input.action==='feedback'||input.action==='issue-report'){
   const data=feedback(input.feedbackId);
@@ -130,39 +131,27 @@ async function handle(input = {}) {
   }
   if(!input.account||!input.mode)throw Error('请在卡片中选择账号和服务器。');
   if(input.mode==='list')input={...input,server:require('./game-servers').resolveServer(input.root,input.server)};
-  const {config}=await handle({...input,action:'save',server:input.mode==='current'?'当前服务器':input.server});
-  const result=await deliver(prompt(config,text.trim()),input.resumeDraft===true,{goal:text.trim()||'登录后自由操作 5 分钟',branch:config.branch,server:config.server,account:config.account});
-  return {...result,config:{...config,account:'current'}};
+  const state=knowledge.load();
+  const config=knowledge.select(state,validate({...input,server:input.mode==='current'?'当前服务器':input.server}),input);
+  const {body,loaded}=knowledge.compose(config,text.trim(),state);
+  const lookup=config.game!=='K2'&&config.account==='new'
+   ?previous=>require('./game-fpid').choose(config,input.allowHttp,previous):null;
+  if(lookup)loaded.push('PhpRay 单号查重');
+  knowledge.bind(state,config);
+  const result=await deliver(body,input.resumeDraft===true,{goal:text.trim()||'登录后自由操作 5 分钟',branch:config.branch,server:config.server,account:config.account,game:config.game,loaded},lookup);
+  return {...result,config:knowledge.current(state),loaded};
  }
  switch (input.action) {
-  case 'load':
-   try {
-    const saved=JSON.parse(fs.readFileSync(file,'utf8'));
-    if(saved.account==='new')saved.account='current';
-    return saved;
-   }
-   catch (error) {
-    if (error.code === 'ENOENT') return {};
-    throw Error('无法读取游戏测试配置。');
-   }
-  case 'choose':
-   return {root:await picker.choose()};
-  case 'memory':
+  case 'load':return knowledge.current(knowledge.load());
+  case 'choose':return {root:await picker.choose()};
+  case 'memory':return knowledge.remember(knowledge.load(),input);
   case 'save':
   case 'prepare': {
-   const previous=await handle({action:'load'});
-   const config=input.action==='memory'?previous:validate(input);
-   if(input.action==='memory'){
-    if(typeof input.text!=='string'||input.text.length>4096||input.text.includes('\0'))throw Error('长期记忆最多 4096 字。');
-    config.memory=input.text.trim();
-   }else if(previous.memory)config.memory=previous.memory;
-   fs.mkdirSync(project.configDir, {recursive:true});
-   const temp = file + '.' + process.pid + '.tmp';
-   try {
-    fs.writeFileSync(temp, JSON.stringify(config.account==='new'?{...config,account:'current'}:config), {mode:0o600});
-    fs.renameSync(temp, file);
-   } finally { fs.rmSync(temp, {force:true}); }
-   return input.action === 'prepare' ? {config, prompt:prompt(config)} : {config};
+   const state=knowledge.load();
+   const config=knowledge.select(state,validate(input),input);
+   const task=input.action==='prepare'?knowledge.compose(config,input.text||'',state):null;
+   knowledge.bind(state,config);
+   return task?{config,prompt:task.body,loaded:task.loaded}:{config};
   }
   default: throw Error('未知游戏测试操作。');
  }
