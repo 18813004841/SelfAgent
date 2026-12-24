@@ -42,4 +42,12 @@ class PreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '已存在'):
             check(self.payload)
 
+    def test_local_only_branch_allowed_but_remote_branch_rejected(self):
+        repo = str(self.root / 'project')
+        self.git('-C', repo, 'branch', self.payload['new_branch'])
+        check(self.payload)
+        self.git('-C', repo, 'push', 'origin', self.payload['new_branch'])
+        with self.assertRaisesRegex(ValueError, '远端'):
+            check(self.payload)
+
 if __name__ == '__main__': unittest.main()

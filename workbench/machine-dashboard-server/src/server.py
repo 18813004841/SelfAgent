@@ -301,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                 with connect() as db:
                     cur = db.execute("INSERT INTO users(username,password_hash,display_name,is_admin,role) VALUES(?,?,?,?,?)", (username, _hash_password(password), str(body.get("display_name") or username), int(role == "admin"), role))
                 self.send_json(201, {"ok": True, "id": cur.lastrowid}); return
-            if path.startswith("/api/users/"):
+            if path.startswith("/api/users/") and path != "/api/users/delete":
                 from core.storage import connect
                 uid = int(path.split("/")[3]); body = self.read_body()
                 db = connect()
@@ -470,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
             if not user or not user["is_admin"]: self.send_json(403, {"ok": False, "error": "仅管理员可管理用户"}); return
             db = __import__("core.storage", fromlist=["connect"]).connect(); rows = db.execute("SELECT id,username,display_name,is_admin,enabled,role FROM users ORDER BY id").fetchall(); result=[]
             for row in rows: result.append({"id":row["id"],"username":row["username"],"display_name":row["display_name"],"is_admin":bool(row["is_admin"]),"enabled":bool(row["enabled"]),"role":row["role"]})
-            db.close(); self.send_json(200, {"ok": True, "users": result}); return
+            db.close(); self.send_json(200, {"ok": True, "users": result, "current_user_id": user["id"]}); return
         user = self._auth(path)
         if user is False: return
         result = view_router.dispatch(ViewContext(self, path, {}, "GET", self._legacy_get))

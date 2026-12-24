@@ -5,7 +5,7 @@ from pathlib import Path
 from core.storage import connect
 from core.settings import get_settings
 from core.Log.log_helper import get_view_logger
-from .preflight import check, FIELDS
+from .preflight import check, FIELDS, remote_ref
 
 logger = get_view_logger('project37')
 
@@ -229,7 +229,8 @@ def run_task(task_id,params,resume=False):
             for repo,branch in ((project,params['source_branch']),(data,params['data_branch'])):
                 command(repo,'fetch','--no-tags','origin',f'+refs/heads/{branch}:refs/remotes/origin/{branch}',timeout=600)
             command(project,'fetch','--no-tags','origin',f"+refs/tags/{params['tag']}:refs/tags/{params['tag']}",timeout=600)
-            if command(project,'show-ref','--verify','--quiet','refs/heads/'+params['new_branch'],allow_failure=True).returncode==0: raise RuntimeError('新分支已存在')
+            newref='refs/heads/'+params['new_branch']
+            if remote_ref(project,newref): raise RuntimeError('37工程新分支已存在于远端')
             emit('清理并更新两个仓库')
             for repo,branch in ((project,params['source_branch']),(data,params['data_branch'])):
                 emit('清理仓库：'+str(repo))
@@ -238,6 +239,10 @@ def run_task(task_id,params,resume=False):
                 command(repo,'checkout','-B',branch,'refs/remotes/origin/'+branch)
                 command(repo,'reset','--hard','refs/remotes/origin/'+branch)
             if not fbs.is_dir() or not any(fbs.glob('*.fbs')): raise RuntimeError('切换后 fbs 目录为空或不存在')
+            if command(project,'show-ref','--verify','--quiet',newref,allow_failure=True).returncode==0:
+                if remote_ref(project,newref): raise RuntimeError('37工程新分支已存在于远端，停止删除本地分支')
+                emit('远端无新分支，删除本地同名分支：'+params['new_branch'])
+                command(project,'branch','-D','--',params['new_branch'])
             emit('从 tag 创建新分支并合并原分支')
             command(project,'checkout','-b',params['new_branch'],'refs/tags/'+params['tag'],timeout=3600)
             exe=unity_executable(game,params.get('unity_editor',''))

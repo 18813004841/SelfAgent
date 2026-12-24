@@ -69,3 +69,27 @@ def logout(token):
     if token:
         db = connect(); db.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),)); db.commit(); db.close()
 def has_module(user, module): return bool(user and (user["is_admin"] or module in user["modules"]))
+
+
+def delete_user(actor_id, user_id):
+    """删除工作台账号和个人数据，保留共享维护会话与历史任务。"""
+    if type(user_id) is not int or not 0 < user_id < 2**63:
+        raise ValueError("用户 ID 无效")
+    if actor_id == user_id:
+        raise ValueError("不能删除当前登录的管理员")
+    with closing(connect()) as db, db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        # 在写锁内复核操作者，避免两位管理员同时删除对方。
+        if not db.execute(
+            "SELECT 1 FROM users WHERE id=? AND enabled=1 AND (role='admin' OR is_admin=1)",
+            (actor_id,),
+        ).fetchone():
+            raise PermissionError("仅启用的管理员可删除账号")
+        if not db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone():
+            raise ValueError("用户不存在或已删除")
+        db.execute("UPDATE server_codex_sessions SET user_id=? WHERE user_id=?", (actor_id, user_id))
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='k1_addresses'").fetchone():
+            db.execute("DELETE FROM k1_addresses WHERE user_id=?", (user_id,))
+        # sessions、user_permissions 和 project37_settings 由外键级联删除。
+        db.execute("DELETE FROM users WHERE id=?", (user_id,))

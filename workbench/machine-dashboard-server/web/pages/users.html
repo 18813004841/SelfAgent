@@ -4,7 +4,7 @@
   <form id="user-form" class="account-form">
     <label for="u-name">用户名</label><input id="u-name" autocomplete="off" required>
     <label for="u-display">显示名（选填）</label><input id="u-display">
-    <label for="u-pass">初始密码</label><input id="u-pass" type="password" minlength="6" autocomplete="new-password" required>
+    <label for="u-pass">初始密码</label><input id="u-pass" type="text" spellcheck="false" autocapitalize="none" autocorrect="off" minlength="6" autocomplete="new-password" required>
     <label for="u-role">角色</label><select id="u-role"></select>
     <button class="primary" type="submit">创建用户</button>
     <p id="user-msg" role="status"></p>

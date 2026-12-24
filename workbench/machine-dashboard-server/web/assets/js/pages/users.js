@@ -23,6 +23,7 @@ export async function mount(root) {
     const options = { method };
     if (body) {
       options.headers = { "Content-Type": "application/json" };
+      if (url === "/api/users/delete") options.headers["X-Workbench-Action"] = "delete-user";
       options.body = JSON.stringify(body);
     }
     const response = await page.fetch(url, options);
@@ -31,7 +32,7 @@ export async function mount(root) {
     return data;
   }
 
-  function renderUser(user) {
+  function renderUser(user, currentUserId) {
     const row = document.createElement("tr");
     const name = document.createElement("th");
     name.scope = "row";
@@ -48,10 +49,38 @@ export async function mount(root) {
     save.type = "button";
     save.textContent = "保存";
     save.setAttribute("aria-label", `保存${user.username}的角色`);
-    row.insertCell().append(save);
+    const actions = row.insertCell();
+    actions.append(save);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "delete-user";
+    remove.textContent = "删除账号";
+    remove.setAttribute("aria-label", `删除账号 ${user.username}`);
+    if (currentUserId && user.id !== currentUserId) actions.append(remove);
+
+    function setBusy(busy) {
+      remove.disabled = save.disabled = select.disabled = busy;
+    }
+
+    remove.onclick = async () => {
+      if (remove.disabled || !window.confirm(
+        `确定永久删除工作台账号「${user.username}」吗？\n该用户将退出登录，个人设置和收藏将被清除。此操作无法撤销。`
+      )) return;
+      setBusy(true);
+      status.textContent = `正在删除 ${user.username}…`;
+      try {
+        await request("/api/users/delete", "POST", { id: user.id });
+        row.remove();
+        status.textContent = `已删除账号 ${user.username}，剩余 ${list.rows.length} 位用户。`;
+      } catch (error) {
+        status.textContent = `删除失败：${error.message}`;
+      } finally {
+        setBusy(false);
+      }
+    };
     save.onclick = async () => {
       if (!select.value || save.disabled) return;
-      save.disabled = select.disabled = true;
+      setBusy(true);
       status.textContent = `正在保存 ${user.username} 的角色…`;
       try {
         await request(`/api/users/${encodeURIComponent(user.id)}`, "PATCH", { role: select.value });
@@ -59,7 +88,7 @@ export async function mount(root) {
       } catch (error) {
         status.textContent = `保存失败：${error.message}`;
       } finally {
-        save.disabled = select.disabled = false;
+        setBusy(false);
       }
     };
     return row;
@@ -67,8 +96,8 @@ export async function mount(root) {
 
   async function refresh() {
     try {
-      const { users } = await request("/api/users");
-      list.replaceChildren(...users.map(renderUser));
+      const { users, current_user_id } = await request("/api/users");
+      list.replaceChildren(...users.map(user => renderUser(user, current_user_id)));
       tableRegion.hidden = users.length === 0;
       status.textContent = users.length ? `共 ${users.length} 位用户` : "暂无用户";
     } catch (error) {

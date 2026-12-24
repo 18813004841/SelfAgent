@@ -39,6 +39,43 @@ async function initCodeReview() {
   const skills =
     document.getElementById("review-skill-paths") ||
     document.createElement("div");
+  const project = document.getElementById("review-project-path");
+  const projectChoose = document.getElementById("review-choose");
+  let choosing = false;
+  async function chooseDirectory(button, input, feedback) {
+    if (choosing) {
+      feedback.textContent = "请先完成已打开的目录选择";
+      return;
+    }
+    choosing = true;
+    button.disabled = true;
+    button.textContent = "选择中…";
+    feedback.textContent = "正在工作台服务器上打开目录窗口…";
+    try {
+      const response = await fetch("/api/scheduler-tasks/code-review/choose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current_path: project.value.trim() }),
+        signal: AbortSignal.timeout(130000),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw Error(data.error || "无法打开目录窗口");
+      if (data.project_path) {
+        input.value = data.project_path;
+        feedback.textContent = "已选择目录，请保存配置";
+      } else {
+        feedback.textContent = "已取消选择，原路径未变";
+      }
+    } catch (error) {
+      feedback.textContent = error.name === "TimeoutError"
+        ? "目录选择超时，请重试或手动输入路径"
+        : "选择目录失败：" + error.message;
+    } finally {
+      choosing = false;
+      button.disabled = false;
+      button.textContent = "选择目录";
+    }
+  }
   function addSkill(path = "") {
     const row = document.createElement("div");
     row.className = "review-skill-row";
@@ -48,30 +85,15 @@ async function initCodeReview() {
     const choose = document.createElement("button");
     choose.type = "button";
     choose.textContent = "选择目录";
-    choose.onclick = async () => {
-      try {
-        const r = await fetch("/api/scheduler-tasks/code-review/choose", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            current_path: document
-              .getElementById("review-project-path")
-              .value.trim(),
-          }),
-        });
-        const d = await r.json();
-        if (!r.ok || !d.ok) throw Error(d.error || "目录选择失败");
-        if (d.project_path) input.value = d.project_path;
-      } catch (e) {
-        alert(e.message);
-      }
-    };
+    const feedback = document.createElement("small");
+    feedback.setAttribute("role", "status");
+    choose.onclick = () => chooseDirectory(choose, input, feedback);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "删除";
-    remove.onclick = () => row.remove();
+    remove.onclick = () => { row.remove(); feedback.remove(); };
     row.append(input, choose, remove);
-    skills.append(row);
+    skills.append(row, feedback);
   }
   const skillAdd = document.getElementById("review-skill-add");
   if (skillAdd) skillAdd.onclick = () => addSkill();
@@ -130,7 +152,7 @@ async function initCodeReview() {
         "每天 " + (x.run_at || "04:00");
       if (document.activeElement.id !== "review-project-path")
         document.getElementById("review-project-path").value =
-          x.project_path || "未配置";
+          x.project_path || "";
       if (document.activeElement.id !== "review-branch")
         document.getElementById("review-branch").value = x.branch || "未配置";
     }
@@ -209,50 +231,45 @@ async function initCodeReview() {
   }
   document.getElementById("review-feishu-save").onclick = () => saveFeishu();
   document.getElementById("review-feishu-clear").onclick = () => saveFeishu(true);
-  document.getElementById("review-choose").onclick = async () => {
-    msg.textContent = "正在打开目录选择窗口...";
+  const projectFeedback = document.getElementById("review-choose-msg");
+  projectChoose.onclick = () => chooseDirectory(projectChoose, project, projectFeedback);
+  document.getElementById("review-save").onclick = async () => {
+    msg.hidden = false;
+    msg.textContent = "正在保存配置…";
+    const save = document.getElementById("review-save");
+    save.disabled = true;
     try {
-      const body = await fetch("/api/scheduler-tasks/code-review/choose", {
+      const response = await fetch("/api/scheduler-tasks/code-review/config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      }).then((r) => r.json());
-      if (body.project_path) {
-        document.getElementById("review-project-path").value =
-          body.project_path;
-        msg.textContent = "已选择目录，请写入配置";
-      } else {
-        msg.textContent = "未选择目录";
-      }
-    } catch (e) {
-      msg.textContent = "选择目录失败：" + e.message;
+        body: JSON.stringify({
+          project_path: project.value.trim(),
+          branch: document.getElementById("review-branch").value.trim(),
+          skill_paths: [...skills.querySelectorAll("input")]
+            .map((e) => e.value.trim())
+            .filter(Boolean),
+          allow_extra_rules: !!(
+            document.getElementById("review-extra-rules") &&
+            document.getElementById("review-extra-rules").checked
+          ),
+          failure_threshold:
+            (document.getElementById("review-failure-threshold") &&
+              document.getElementById("review-failure-threshold").value) ||
+            "high",
+          schedule_id: taskId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw Error(data.error || "请重试");
+      projectFeedback.textContent = "";
+      skills.querySelectorAll("small").forEach(el => { el.textContent = ""; });
+      msg.textContent = "配置已保存";
+      if (data.task) render(data.task);
+    } catch (error) {
+      msg.textContent = "保存失败：" + error.message;
+    } finally {
+      save.disabled = false;
     }
-  };
-  document.getElementById("review-save").onclick = async () => {
-    const d = await fetch("/api/scheduler-tasks/code-review/config", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        project_path: document
-          .getElementById("review-project-path")
-          .value.trim(),
-        branch: document.getElementById("review-branch").value.trim(),
-        skill_paths: [...skills.querySelectorAll("input")]
-          .map((e) => e.value.trim())
-          .filter(Boolean),
-        allow_extra_rules: !!(
-          document.getElementById("review-extra-rules") &&
-          document.getElementById("review-extra-rules").checked
-        ),
-        failure_threshold:
-          (document.getElementById("review-failure-threshold") &&
-            document.getElementById("review-failure-threshold").value) ||
-          "high",
-        schedule_id: taskId,
-      }),
-    }).then((r) => r.json());
-    msg.textContent = d.ok ? "配置已写入" : "写入失败";
-    if (d.task) render(d.task);
   };
   const stopButton = document.getElementById("review-stop");
   if (stopButton)

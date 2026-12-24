@@ -27,6 +27,13 @@ def root(path, label):
     return Path(result.stdout.strip()).resolve()
 
 
+def remote_ref(repo, ref):
+    result = git(repo, "ls-remote", "--exit-code", "origin", ref, timeout=45, check=False)
+    if result.returncode not in (0, 2):
+        raise ValueError("无法读取远端引用，请检查 origin 和访问权限")
+    return any(line.split("\t")[-1] == ref for line in result.stdout.splitlines())
+
+
 def check(payload):
     if not isinstance(payload, dict):
         raise ValueError("请求格式错误")
@@ -48,17 +55,12 @@ def check(payload):
             raise ValueError(f"分支名称无效：{key}")
     if git(project, "check-ref-format", "refs/tags/" + values["tag"], check=False).returncode:
         raise ValueError("tag 名称无效")
-    def remote_ref(repo, ref):
-        result = git(repo, "ls-remote", "--exit-code", "origin", ref, timeout=45, check=False)
-        if result.returncode not in (0, 2):
-            raise ValueError("无法读取远端引用，请检查 origin 和访问权限")
-        return any(line.split("\t")[-1] == ref for line in result.stdout.splitlines())
     for repo, ref, label in ((project, "refs/heads/" + values["source_branch"], "37工程原分支"),
                              (data, "refs/heads/" + values["data_branch"], "37data分支"),
                              (project, "refs/tags/" + values["tag"], "新版本内容tag")):
         if not remote_ref(repo, ref):
             raise ValueError(label + "在 origin 不存在")
     newref = "refs/heads/" + values["new_branch"]
-    if not git(project, "show-ref", "--verify", "--quiet", newref, check=False).returncode or remote_ref(project, newref):
-        raise ValueError("37工程新分支已存在")
+    if remote_ref(project, newref):
+        raise ValueError("37工程新分支已存在于远端")
     return {"project_root": str(project), "data_root": str(data), "fbs_path": str(fbs)}

@@ -6,7 +6,7 @@
     <label for="register-display">显示名（选填）</label>
     <input id="register-display" name="display_name" autocomplete="nickname">
     <label for="register-password">密码</label>
-    <input id="register-password" name="password" type="password" minlength="6" autocomplete="new-password" aria-describedby="register-password-hint" required>
+    <input id="register-password" name="password" type="text" spellcheck="false" autocapitalize="none" autocorrect="off" minlength="6" autocomplete="new-password" aria-describedby="register-password-hint" required>
     <small id="register-password-hint" class="muted">至少 6 个字符。</small>
     <p id="register-msg" class="auth-status" role="status"></p>
     <button class="primary" type="submit" disabled>注册</button>

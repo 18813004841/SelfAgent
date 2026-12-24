@@ -113,6 +113,33 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(dirty.read_text(), 'must remain')
         self.assertTrue(lock.exists())
 
+    def test_local_only_branch_is_recreated_from_tag(self):
+        project = self.root / 'project'
+        self.git('-C', str(project), 'checkout', '-b', self.params['new_branch'])
+        (project / 'local-only.txt').write_text('old branch')
+        self.git('-C', str(project), 'add', 'local-only.txt')
+        self.git('-C', str(project), 'commit', '-m', 'local only')
+        old = self.git('-C', str(project), 'rev-parse', 'HEAD')
+        with patch.object(self.workflow, 'unity_executable', return_value=Path('fake')):
+            self.workflow.run_task('test', self.params)
+        task = self.workflow.get_task(1, 'test')
+        self.assertEqual(task['status'], 'completed', task['error'])
+        self.assertFalse((project / 'local-only.txt').exists())
+        self.assertNotEqual(self.git('-C', str(project), 'rev-parse', 'HEAD'), old)
+        self.assertTrue(any('删除本地同名分支' in e['message'] for e in task['events']))
+
+    def test_remote_recheck_prevents_local_deletion(self):
+        project = self.root / 'project'
+        self.git('-C', str(project), 'branch', self.params['new_branch'])
+        before = self.git('-C', str(project), 'rev-parse', self.params['new_branch'])
+        with patch.object(self.workflow, 'unity_executable', return_value=Path('fake')), \
+             patch.object(self.workflow, 'remote_ref', side_effect=[False, True]):
+            self.workflow.run_task('test', self.params)
+        task = self.workflow.get_task(1, 'test')
+        self.assertEqual(task['status'], 'failed')
+        self.assertIn('停止删除', task['error'])
+        self.assertEqual(self.git('-C', str(project), 'rev-parse', self.params['new_branch']), before)
+
     def test_command_reports_locked_repository(self):
         project = self.root / 'project'
         (project / '.git' / 'index.lock').write_text('')

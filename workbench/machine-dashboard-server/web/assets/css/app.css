@@ -516,6 +516,7 @@ button.primary { min-height: 40px; font-weight: 600; }
 .account-table tbody tr:hover { background:var(--color-surface-muted); }
 .account-table tbody :is(th, td):nth-child(-n+2) { max-width:220px; }
 .account-table select { margin:0; }
+.account-table .delete-user { margin-inline-start:8px; color:var(--color-danger-text); background:var(--color-danger-bg); }
 .account-form { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:var(--space-16); max-width:560px; }
 .account-form label { margin:0; }
 .account-form :is(input,select) { width:100%; margin:0; }
