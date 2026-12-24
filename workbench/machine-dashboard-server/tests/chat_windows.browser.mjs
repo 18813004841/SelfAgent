@@ -156,6 +156,7 @@ async function central() {
       if (requests === 3) return '{"type":"complete","reply":"重试成功","session_id":"thread-b"}\n';
       await gate.promise;
       return [
+        {type:"event", event:{type:"output", text:"Reading prompt from stdin..."}},
         {type:"event", event:{type:"item.started", item:{text:"正在读取"}}},
         {type:"complete", reply:longText, session_id:"thread-b"},
       ].map(event => JSON.stringify(event)).join("\n");
@@ -183,7 +184,10 @@ async function central() {
     assert.equal(await page.locator(".codex-images .codex-file").count(), 1);
     await choose("记录乙");
     await log.getByText(longText).waitFor();
+    assert.doesNotMatch(await log.innerText(), /正在读取/);
+    await log.locator(".chat-progress summary").click();
     assert.match(await log.innerText(), /正在读取/);
+    assert.doesNotMatch(await log.innerText(), /Reading prompt/);
     assert.equal(requests, 1);
     await input.fill("断流时保留");
     await drop(input, {onForm:true});
@@ -192,6 +196,10 @@ async function central() {
     await page.locator("#central-ai-input:enabled").waitFor();
     assert.equal(await input.inputValue(), "断流时保留");
     assert.equal(requests, 2);
+    assert.doesNotMatch(await log.innerText(), /正在读取/);
+    await log.locator(".chat-progress summary").last().click();
+    assert.match(await log.innerText(), /turn.started/);
+    assert.doesNotMatch(await log.innerText(), /正在读取/);
     assert.equal(await page.locator(".codex-images > *").count(), 2);
     await page.click("#central-ai-form [type=submit]");
     await log.getByText("重试成功").waitFor();
@@ -431,6 +439,7 @@ async function server() {
     await drop(input);
     assert.equal(session.messages.length, 0);
     await page.click("#server-codex-form [type=submit]");
+    await page.locator(".chat-progress summary").click();
     await page.getByText(/已开始检查/).waitFor();
     assert.ok(await input.isDisabled());
     await page.getByText(longText).waitFor();
@@ -455,7 +464,8 @@ async function analysis() {
       checkAttachments(body);
       assert.ok(body.message.trim(), "Attachment-only messages need a fallback prompt");
       task.chat_running = true;
-      task.chat.push({role:"user", text:body.message});
+      task.chat.push({role:"user", text:body.message, event_start:1});
+      task.events = [{message:"Codex 上轮日志"}, {message:"Codex 本轮日志"}];
       await gate.promise;
       task.chat_running = false;
       task.chat.push({role:"assistant", text:longText});
@@ -473,6 +483,9 @@ async function analysis() {
     assert.equal(task.chat.length, 0);
     await page.click("#analysis-chat-send");
     await page.click("#pause-analysis");
+    await page.locator("#analysis-chat-log .chat-progress summary").click();
+    assert.match(await page.locator("#analysis-chat-log").innerText(), /本轮日志/);
+    assert.doesNotMatch(await page.locator("#analysis-chat-log").innerText(), /上轮日志/);
     await page.locator("#pause-analysis").filter({hasText:"继续"}).click();
     await page.locator("#pause-analysis").filter({hasText:"暂停"}).waitFor();
     gate.resolve();

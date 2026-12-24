@@ -86,6 +86,8 @@ function machineChat(page, workers, refresh) {
           if (data.type === "error") throw Error(data.error || "Codex 执行失败");
           if (data.type === "event") {
             const event = data.event || {};
+            // Raw CLI diagnostics repeat on every resume and carry no turn progress.
+            if (event.type === "output") return true;
             if (event.type === "thread.started" && event.thread_id) session.codex_session_id = event.thread_id;
             else {
               const item = event.item || event;

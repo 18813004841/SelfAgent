@@ -722,7 +722,8 @@ def ask_task(task_id: str, message: str, images=(), files=()) -> dict[str, Any]:
     from integrations.codex_cli import CHAT_CARD_GUIDE
     from integrations.codex_cli.client import CodexCliClient, CodexCliError, attachment_label
     chat = list(task.get("chat") or [])
-    chat.append({"role": "user", "text": attachment_label(text, images, files), "time": time.strftime("%H:%M:%S")})
+    chat.append({"role": "user", "text": attachment_label(text, images, files),
+                 "time": time.strftime("%H:%M:%S"), "event_start": len(task.setdefault("events", []))})
     task["chat"] = chat
     task["chat_running"] = True
     _save(task)

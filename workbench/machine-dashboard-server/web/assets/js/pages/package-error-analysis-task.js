@@ -197,8 +197,9 @@ export async function mount() {
     if (follow) log.scrollTop = log.scrollHeight;
     state.textContent=task.status === "completed" ? "分析完成" : task.status === "failed" ? "分析失败" : "分析中…";
     const entries = [...(task.chat || [])];
-    if (task.chat_running) {
-      const progress = (task.events || []).filter(event => event.message?.startsWith("Codex ")).slice(-8);
+    const start = entries.at(-1)?.event_start;
+    if (task.chat_running && Number.isInteger(start) && start >= 0) {
+      const progress = (task.events || []).slice(start).filter(event => event.message?.startsWith("Codex ")).slice(-8);
       if (progress.length) entries.push({role: "assistant", progress: progress.map(event => ({text: event.message}))});
     }
     chat.render(entries);

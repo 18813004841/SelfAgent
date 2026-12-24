@@ -1550,6 +1550,7 @@ body:has(.workbench-home) #titlebar #title { display:none; }
 .chat-session-actions button:hover:not(:disabled) { background:var(--color-surface); color:var(--color-primary); }
 .chat-session-actions button:last-child:hover:not(:disabled) { color:#d8403d; }
 .chat-progress { max-height:360px; overflow:auto; }
+.chat-progress summary { position:sticky; top:0; background:var(--color-surface); font-weight:600; cursor:pointer; }
 .chat-progress .assistant-trace { display:block; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--color-text-muted); background:var(--color-surface); border-color:var(--color-primary); }
 
 .analysis-detail .analysis-left {

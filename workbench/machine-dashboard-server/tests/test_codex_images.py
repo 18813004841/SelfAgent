@@ -188,6 +188,7 @@ class ImageTests(unittest.TestCase):
             self.assertIn(content, execute.call_args.args[0])
             self.assertEqual(execute.call_args.kwargs["images"], chat_images({"images": [PNG]}))
             self.dispatch("/api/package-error-analysis/chat", task_id="t", files=[file])
+            self.assertEqual(task["chat"][0]["event_start"], 0)
             self.assertEqual(execute.call_args.kwargs["files"], files)
             self.assertIn(file["name"], task["chat"][0]["text"])
             self.assertNotIn(file["data"], str(task))
@@ -220,7 +221,9 @@ class ImageTests(unittest.TestCase):
                 self.dispatch("/api/central-ai/" + endpoint, images=urls)
                 self.assertEqual(execute.call_args.kwargs["images"], expected)
                 self.assertEqual(execute.call_args.kwargs["idle_timeout"], 180)
+            task["events"] = [{"message": "Codex 上轮日志"}]
             self.dispatch("/api/package-error-analysis/chat", images=urls, task_id="t")
+            self.assertEqual(task["chat"][0]["event_start"], 1)
             self.assertEqual(execute.call_args.kwargs["images"], expected)
             self.assertEqual(execute.call_args.kwargs["session_id"], "abc")
             self.assertNotIn("base64", str(task))

@@ -83,18 +83,21 @@ export function createChatView({log, history = log, form, input, sendButton, sta
     return node;
   }
 
-  function trace(events) {
+  function trace(events, expanded) {
     const box = bubble({role: "assistant"});
     box.className += " chat-progress";
-    const heading = document.createElement("strong");
-    heading.textContent = "处理过程";
-    box.replaceChildren(heading, ...events.map(event => {
+    const details = document.createElement("details");
+    details.open = expanded;
+    const heading = document.createElement("summary");
+    heading.textContent = `处理过程（${events.length} 条）`;
+    details.append(heading, ...events.map(event => {
       const line = document.createElement("div");
       line.className = "assistant-trace";
       line.textContent = [event.type, event.status, event.text].filter(Boolean).join(" · ");
       return line;
     }));
-    return box;
+    box.append(details);
+    return {box, details};
   }
 
   function append(message) {
@@ -110,20 +113,28 @@ export function createChatView({log, history = log, form, input, sendButton, sta
     const snapshot = JSON.stringify(messages);
     if (!force && snapshot === rendered) return;
     const follow = force || rendered === undefined || following();
+    const turn = messages.findLastIndex(message => message.role === "user");
     // Retain earlier bubbles (including expanded details) as new events arrive.
     previous = messages.map((message, index) => {
       const active = index === messages.length - 1;
       const spec = submitCard && message.role === "assistant" && !inline &&
         parseChatCard(message.cardText ?? message.text);
       const signature = JSON.stringify(message) + (spec && active ? JSON.stringify([index,messages[index-1]?.text]) : "");
-      if (!force && previous[index]?.signature === signature) return previous[index];
+      const prior = previous[index];
+      const current = index >= turn;
+      if (prior?.current && !current && prior.details) prior.details.open = false;
+      if (!force && prior?.signature === signature) {
+        prior.current = current;
+        return prior;
+      }
       const nodes = [];
       if (message.role === "user") nodes.push(bubble(message));
-      if (message.progress?.length) nodes.push(trace(message.progress));
+      const process = message.progress?.length ? trace(message.progress, prior?.details?.open ?? false) : null;
+      if (process) nodes.push(process.box);
       if (spec && (!spec.fields.some(f => f.type === "file") || attachments?.forCard)) {
         nodes.push(active ? request(spec, signature) : bubble({text:spec.title + " · 已结束"}));
       } else if (message.role !== "user" && (message.text || !message.progress?.length)) nodes.push(bubble(message));
-      return {signature, nodes};
+      return {signature, nodes, current, details: process?.details};
     });
     log.replaceChildren(...previous.flatMap(entry => entry.nodes));
     rendered = snapshot;
